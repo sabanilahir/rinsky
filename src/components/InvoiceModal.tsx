@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Order, PaymentStatus } from '../types/order';
 import {
+  RINSKY_CONTACT,
   formatRupiah,
   formatDateIndo,
   getInvoiceNumber,
@@ -165,6 +166,17 @@ const InvoiceModalContent: React.FC<{
                 <p className="text-[10px] text-slate-500 mt-1">
                   Kue Basah • Snack Box • Kue Nampan • Catering
                 </p>
+                <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
+                  📞 {RINSKY_CONTACT.name} •{' '}
+                  <a
+                    href={`https://wa.me/${RINSKY_CONTACT.waNumber}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-amber-700 hover:underline print:text-slate-800 print:no-underline"
+                  >
+                    {RINSKY_CONTACT.phone}
+                  </a>
+                </p>
               </div>
 
               {/* Status Stamp */}
@@ -303,6 +315,13 @@ const InvoiceModalContent: React.FC<{
                 Catatan: {order.notes}
               </div>
             )}
+
+            <div className="text-[10px] text-slate-500 pt-1.5 border-t border-slate-200 flex items-center justify-between">
+              <span>Hubungi / Konfirmasi Pembayaran:</span>
+              <span className="font-bold text-slate-700">
+                {RINSKY_CONTACT.name} ({RINSKY_CONTACT.phone})
+              </span>
+            </div>
           </div>
 
           {/* Quick Payment Status Box (Interactive - Hidden in Print) */}

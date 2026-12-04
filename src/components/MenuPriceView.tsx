@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SnackMenuItem, SnackCategory, Order } from '../types/order';
 import {
+  RINSKY_CONTACT,
   formatRupiah,
   formatDateIndo,
   generateMonthlyReportText,
@@ -396,7 +397,9 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
       <div className="flex items-center justify-between pt-2">
         <div>
           <h3 className="font-bold text-slate-900 text-base">Pricelist Aneka Kue</h3>
-          <p className="text-xs text-slate-500">Master harga resmi @rinsky_id</p>
+          <p className="text-xs text-slate-500">
+            Master harga resmi @rinsky_id • {RINSKY_CONTACT.name} ({RINSKY_CONTACT.phone})
+          </p>
         </div>
         <button
           onClick={() => setShowAddModal(true)}

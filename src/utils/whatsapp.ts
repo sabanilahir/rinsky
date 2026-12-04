@@ -4,6 +4,12 @@ import { MonthlySalesReport } from './reports';
 
 export { formatDateIndo };
 
+export const RINSKY_CONTACT = {
+  name: 'Sari',
+  phone: '085780452286',
+  waNumber: '6285780452286'
+} as const;
+
 export function formatRupiah(amount: number): string {
   return 'Rp ' + (amount || 0).toLocaleString('id-ID');
 }
@@ -129,7 +135,8 @@ export function generateCustomerReceiptText(order: Order): string {
   if (order.notes) text += `Catatan: ${order.notes}\n`;
   text += `───────────────────\n`;
   text += `Terima kasih atas kepercayaannya memesan di *@rinsky_id*! 🙏❤️\n`;
-  text += `_Rinsky Snack & Cake_`;
+  text += `_Rinsky Snack & Cake_\n`;
+  text += `📞 Info & Konfirmasi: ${RINSKY_CONTACT.name} (${RINSKY_CONTACT.phone})`;
   return text;
 }
 
