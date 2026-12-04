@@ -248,9 +248,9 @@ export const App: React.FC = () => {
   const availableDates = Array.from(new Set(orders.map(o => o.orderDate)));
 
   return (
-    <div className="min-h-screen bg-slate-100 flex justify-center">
+    <div className="min-h-screen bg-slate-100 flex justify-center print:min-h-0 print:bg-white print:block">
       {/* Mobile Screen Shell */}
-      <div className="w-full max-w-md bg-slate-50 min-h-screen flex flex-col shadow-xl relative border-x border-slate-200">
+      <div className="w-full max-w-md bg-slate-50 min-h-screen flex flex-col shadow-xl relative border-x border-slate-200 print:max-w-none print:min-h-0 print:bg-white print:shadow-none print:border-none print:block">
         {/* Top Navbar */}
         <Navbar
           activeTab={activeTab}
@@ -277,7 +277,7 @@ export const App: React.FC = () => {
 
         {/* Active 15s Alarm Banner with Manual Stop */}
         {alarmState.active && (
-          <div className="mx-4 mt-3 bg-rose-600 text-white rounded-xl px-3.5 py-2.5 shadow-md flex items-center justify-between gap-2 animate-pulse">
+          <div className="mx-4 mt-3 bg-rose-600 text-white rounded-xl px-3.5 py-2.5 shadow-md flex items-center justify-between gap-2 animate-pulse print:hidden">
             <div className="flex items-center gap-2 min-w-0">
               <BellRing className="w-4 h-4 shrink-0" />
               <span className="text-xs font-bold truncate">{alarmState.label}</span>
@@ -294,7 +294,7 @@ export const App: React.FC = () => {
         )}
 
         {/* Main Body */}
-        <main className="flex-1 p-4 pb-24 overflow-y-auto">
+        <main className="flex-1 p-4 pb-24 overflow-y-auto print:hidden">
           {/* TAB 1: ORDERS TIMELINE */}
           {activeTab === 'orders' && (
             <div className="space-y-3">

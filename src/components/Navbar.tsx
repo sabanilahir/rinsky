@@ -34,7 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       {/* Top Header */}
-      <header className="sticky top-0 z-40 bg-white border-b border-amber-100 shadow-xs">
+      <header className="sticky top-0 z-40 bg-white border-b border-amber-100 shadow-xs print:hidden">
         <div className="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold text-lg shadow-sm">
@@ -92,7 +92,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       </header>
 
       {/* Bottom Mobile Tab Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 pb-safe">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 pb-safe print:hidden">
         <div className="max-w-md mx-auto grid grid-cols-4 h-15">
           <button
             onClick={() => setActiveTab('orders')}

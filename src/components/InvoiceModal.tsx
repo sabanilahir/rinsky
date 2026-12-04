@@ -107,8 +107,8 @@ const InvoiceModalContent: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 max-h-[95vh] flex flex-col my-auto overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-xs overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block print:overflow-visible">
+      <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 max-h-[95vh] flex flex-col my-auto overflow-hidden print:max-w-none print:max-h-none print:shadow-none print:border-none print:rounded-none print:block print:overflow-visible">
         {/* Modal Top Bar (Hidden in Print) */}
         <div className="p-3 bg-slate-900 text-white flex items-center justify-between print:hidden">
           <div className="flex items-center gap-2">
@@ -145,7 +145,10 @@ const InvoiceModalContent: React.FC<{
         </div>
 
         {/* Scrollable Printable Invoice Content */}
-        <div className="p-5 overflow-y-auto flex-1 space-y-4 print:p-0 print:m-0" id="printable-invoice">
+        <div
+          className="p-5 overflow-y-auto flex-1 space-y-4 print:p-0 print:m-0 print:overflow-visible print:space-y-3"
+          id="printable-invoice"
+        >
           {/* Invoice Header */}
           <div className="border-b-2 border-slate-900 pb-3">
             <div className="flex items-start justify-between">

@@ -30,7 +30,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
   };
 
   return (
-    <div className="bg-white border-b border-slate-200 px-4 py-2.5">
+    <div className="bg-white border-b border-slate-200 px-4 py-2.5 print:hidden">
       {/* Date Header with Prev/Next */}
       <div className="flex items-center justify-between mb-2">
         <button

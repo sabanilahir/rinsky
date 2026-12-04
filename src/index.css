@@ -20,29 +20,40 @@
   background: transparent;
 }
 
-/* Print Styles for Invoice */
+/* Print Styles for Single-Page Invoice */
 @media print {
-  body * {
-    visibility: hidden;
-  }
-  #printable-invoice, #printable-invoice * {
-    visibility: visible;
-  }
-  #printable-invoice {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    margin: 0;
-    padding: 16px;
-    background: white !important;
-    box-shadow: none !important;
-    border: none !important;
+  html,
+  body,
+  #root {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  #printable-invoice {
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+
+  #printable-invoice tr,
+  #printable-invoice > div {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
   @page {
-    size: auto;
-    margin: 8mm;
+    size: A4 portrait;
+    margin: 10mm;
   }
 }
