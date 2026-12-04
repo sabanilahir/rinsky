@@ -10,7 +10,9 @@ import {
   Copy,
   Share2,
   Award,
-  Calendar
+  Calendar,
+  AlertCircle,
+  FileText
 } from 'lucide-react';
 import { SnackMenuItem, SnackCategory, Order } from '../types/order';
 import {
@@ -20,23 +22,28 @@ import {
   generateMonthlyReportText,
   openWhatsApp
 } from '../utils/whatsapp';
-import { generateUniqueId } from '../utils/date';
-import { buildSalesReport, shiftMonthKey } from '../utils/reports';
+import { generateUniqueId, formatShortDatePill } from '../utils/date';
+import { buildSalesReport, getCollectedAmount, shiftMonthKey } from '../utils/reports';
 
 interface MenuPriceViewProps {
   pricelist: SnackMenuItem[];
   onUpdatePricelist: (list: SnackMenuItem[]) => void;
   orders: Order[];
   selectedDate: string;
+  onOpenInvoice: (order: Order) => void;
+  onJumpToDate: (date: string) => void;
 }
 
 type ReportPeriod = 'daily' | 'weekly' | 'monthly';
+type UnpaidFilter = 'ALL' | 'UNPAID' | 'DP';
 
 export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
   pricelist,
   onUpdatePricelist,
   orders,
-  selectedDate
+  selectedDate,
+  onOpenInvoice,
+  onJumpToDate
 }) => {
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -47,6 +54,8 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
   const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('monthly');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => selectedDate.slice(0, 7));
   const [copiedReport, setCopiedReport] = useState(false);
+  const [showUnpaidPanel, setShowUnpaidPanel] = useState(true);
+  const [unpaidFilter, setUnpaidFilter] = useState<UnpaidFilter>('ALL');
 
   // New snack state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -56,6 +65,23 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
   const [newAliases, setNewAliases] = useState('');
 
   const report = buildSalesReport(orders, selectedDate, selectedMonth);
+
+  const periodOrders = orders
+    .filter(o => o.orderStatus !== 'CANCELLED')
+    .filter(o => {
+      if (reportPeriod === 'daily') return o.orderDate === selectedDate;
+      if (reportPeriod === 'weekly') {
+        return o.orderDate >= report.weekly.start && o.orderDate <= report.weekly.end;
+      }
+      return o.orderDate.startsWith(report.monthly.monthKey);
+    });
+
+  const unpaidOrders = periodOrders
+    .filter(o => o.paymentStatus !== 'PAID')
+    .filter(o => (unpaidFilter === 'ALL' ? true : o.paymentStatus === unpaidFilter))
+    .sort((a, b) => a.orderDate.localeCompare(b.orderDate) || a.deliveryTime.localeCompare(b.deliveryTime));
+
+  const totalUnpaidOrdersCount = periodOrders.filter(o => o.paymentStatus !== 'PAID').length;
 
   const activeSummary =
     reportPeriod === 'daily'
@@ -217,14 +243,23 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
               {formatRupiah(activeSummary.collected)}
             </span>
           </div>
-          <div className="bg-slate-800/80 p-2 rounded-xl">
-            <span className="text-rose-400 block text-[10px] uppercase font-bold">
-              Piutang (Sisa Tagihan)
+          <button
+            type="button"
+            onClick={() => setShowUnpaidPanel(prev => !prev)}
+            className="bg-slate-800/80 hover:bg-slate-700/80 p-2 rounded-xl text-left transition-colors border border-transparent hover:border-rose-400/40"
+          >
+            <span className="text-rose-400 flex items-center justify-between text-[10px] uppercase font-bold">
+              <span>Piutang (Sisa Tagihan)</span>
+              {totalUnpaidOrdersCount > 0 && (
+                <span className="bg-rose-500/20 text-rose-300 px-1.5 py-0.2 rounded-full normal-case">
+                  {totalUnpaidOrdersCount} psn
+                </span>
+              )}
             </span>
-            <span className="font-mono font-bold text-white text-sm">
+            <span className="font-mono font-bold text-white text-sm block">
               {formatRupiah(activeSummary.unpaid)}
             </span>
-          </div>
+          </button>
         </div>
 
         <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
@@ -255,6 +290,99 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
         </div>
       </div>
 
+      {/* Clickable Unpaid / DP Transactions List */}
+      {showUnpaidPanel && totalUnpaidOrdersCount > 0 && (
+        <div className="bg-white rounded-2xl border border-rose-200 p-3.5 space-y-2.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="font-bold text-rose-800 text-xs uppercase tracking-wider flex items-center gap-1.5">
+              <AlertCircle className="w-4 h-4 text-rose-600" />
+              Belum Lunas / DP ({totalUnpaidOrdersCount})
+            </h4>
+            <div className="flex items-center gap-1 text-[10px]">
+              {(
+                [
+                  { id: 'ALL', label: 'Semua' },
+                  { id: 'UNPAID', label: 'Belum Bayar' },
+                  { id: 'DP', label: 'DP' }
+                ] as { id: UnpaidFilter; label: string }[]
+              ).map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setUnpaidFilter(f.id)}
+                  className={`px-2 py-0.5 rounded-full font-semibold ${
+                    unpaidFilter === f.id
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-500">
+            Klik transaksi untuk langsung membuka faktur &amp; ubah status bayar.
+          </p>
+
+          {unpaidOrders.length === 0 ? (
+            <p className="text-xs text-slate-400 italic text-center py-2">
+              Tidak ada transaksi untuk filter ini.
+            </p>
+          ) : (
+            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              {unpaidOrders.map(ord => {
+                const paid = getCollectedAmount(ord);
+                const remaining = Math.max(0, ord.totalPrice - paid);
+                const { shortDate } = formatShortDatePill(ord.orderDate);
+
+                return (
+                  <button
+                    key={ord.id}
+                    type="button"
+                    onClick={() => onOpenInvoice(ord)}
+                    className="w-full text-left flex items-center justify-between gap-2 text-xs bg-rose-50/40 hover:bg-amber-50 px-3 py-2 rounded-xl border border-rose-100 hover:border-amber-300 transition-all active:scale-99"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-900 truncate">{ord.customerName}</span>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full shrink-0 ${
+                            ord.paymentStatus === 'DP'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-rose-100 text-rose-700'
+                          }`}
+                        >
+                          {ord.paymentStatus === 'DP' ? 'DP' : 'Belum Bayar'}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                        {shortDate} • Jam {ord.deliveryTime} • {ord.location}
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0 flex items-center gap-1.5">
+                      <div>
+                        <span className="font-mono font-bold text-rose-700 block">
+                          Sisa {formatRupiah(remaining)}
+                        </span>
+                        {ord.paymentStatus === 'DP' && (
+                          <span className="text-[10px] text-slate-400 font-mono block">
+                            Total {formatRupiah(ord.totalPrice)}
+                          </span>
+                        )}
+                      </div>
+                      <FileText className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Weekly Breakdown Detail */}
       {reportPeriod === 'weekly' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2 shadow-2xs">
@@ -263,9 +391,11 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
           </h4>
           <div className="space-y-1.5">
             {report.weekly.days.map(day => (
-              <div
+              <button
                 key={day.date}
-                className={`flex items-center justify-between text-xs px-2.5 py-1.5 rounded-xl border ${
+                type="button"
+                onClick={() => onJumpToDate(day.date)}
+                className={`w-full text-left flex items-center justify-between text-xs px-2.5 py-1.5 rounded-xl border transition-all hover:border-amber-300 ${
                   day.date === selectedDate
                     ? 'bg-amber-50 border-amber-200'
                     : 'bg-slate-50 border-slate-100'
@@ -284,7 +414,7 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
                 >
                   {formatRupiah(day.totalOmset)}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -341,9 +471,11 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
             ) : (
               <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                 {report.monthly.dailyBreakdown.map(d => (
-                  <div
+                  <button
                     key={d.date}
-                    className="flex items-center justify-between text-xs bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-100"
+                    type="button"
+                    onClick={() => onJumpToDate(d.date)}
+                    className="w-full text-left flex items-center justify-between text-xs bg-slate-50 hover:bg-amber-50 px-2.5 py-1.5 rounded-xl border border-slate-100 hover:border-amber-300 transition-all"
                   >
                     <div>
                       <span className="font-semibold text-slate-800">{d.shortLabel}</span>
@@ -351,10 +483,17 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
                         {d.orderCount} psn • {d.totalPcs} pcs
                       </span>
                     </div>
-                    <span className="font-mono font-bold text-slate-900">
-                      {formatRupiah(d.totalOmset)}
-                    </span>
-                  </div>
+                    <div className="text-right">
+                      <span className="font-mono font-bold text-slate-900 block">
+                        {formatRupiah(d.totalOmset)}
+                      </span>
+                      {d.unpaid > 0 && (
+                        <span className="text-[10px] font-mono text-rose-600 block">
+                          Piutang {formatRupiah(d.unpaid)}
+                        </span>
+                      )}
+                    </div>
+                  </button>
                 ))}
               </div>
             )}

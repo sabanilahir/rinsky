@@ -416,6 +416,11 @@ export const App: React.FC = () => {
               onUpdatePricelist={handleUpdatePricelist}
               orders={orders}
               selectedDate={selectedDate}
+              onOpenInvoice={ord => setInvoiceOrder(ord)}
+              onJumpToDate={date => {
+                setSelectedDate(date);
+                setActiveTab('orders');
+              }}
             />
           )}
         </main>
