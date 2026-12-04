@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import {
   Order,
   SnackMenuItem,
@@ -20,9 +22,17 @@ import { SmartPasteModal } from './components/SmartPasteModal';
 import { NewOrderModal } from './components/NewOrderModal';
 import { MenuPriceView } from './components/MenuPriceView';
 import { InvoiceModal } from './components/InvoiceModal';
+import { ReminderModal } from './components/ReminderModal';
 import { CalendarClock, Plus, Sparkles, ChefHat } from 'lucide-react';
 import { formatDateIndo } from './utils/whatsapp';
 import { getTodayDateStr } from './utils/date';
+import {
+  ReminderSettings,
+  getReminderSettings,
+  saveReminderSettings,
+  syncNativeOrderReminders,
+  checkAndFireWebReminders
+} from './utils/notifications';
 
 function getInitialSelectedDate(ordersList: Order[]): string {
   const today = getTodayDateStr();
@@ -43,11 +53,56 @@ export const App: React.FC = () => {
   );
   const [activeTab, setActiveTab] = useState<'orders' | 'kitchen' | 'paste' | 'menu'>('orders');
 
-  // Modals
+  // Modals & Reminder Settings
   const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [isSmartPasteOpen, setIsSmartPasteOpen] = useState(false);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
+  const [isReminderOpen, setIsReminderOpen] = useState(false);
+  const [reminderSettings, setReminderSettings] = useState<ReminderSettings>(() =>
+    getReminderSettings()
+  );
+
+  // Sync native Android local notifications and web reminder check
+  useEffect(() => {
+    void syncNativeOrderReminders(orders, reminderSettings);
+
+    if (!reminderSettings.enabled || Capacitor.isNativePlatform()) {
+      return;
+    }
+
+    checkAndFireWebReminders(orders, reminderSettings);
+    const intervalId = window.setInterval(() => {
+      checkAndFireWebReminders(orders, reminderSettings);
+    }, 30000);
+
+    return () => window.clearInterval(intervalId);
+  }, [orders, reminderSettings]);
+
+  // Navigate to order date when tapping a native Android notification
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const listenerPromise = LocalNotifications.addListener(
+      'localNotificationActionPerformed',
+      action => {
+        const orderDate = action.notification?.extra?.orderDate as string | undefined;
+        if (orderDate) {
+          setSelectedDate(orderDate);
+          setActiveTab('orders');
+        }
+      }
+    );
+
+    return () => {
+      void listenerPromise.then(handle => handle.remove());
+    };
+  }, []);
+
+  const handleUpdateReminderSettings = (next: ReminderSettings) => {
+    setReminderSettings(next);
+    saveReminderSettings(next);
+  };
 
   // Update storage whenever orders change
   const handleUpdateOrders = (newOrders: Order[]) => {
@@ -193,6 +248,8 @@ export const App: React.FC = () => {
             setIsNewOrderOpen(true);
           }}
           onOpenSmartPaste={() => setIsSmartPasteOpen(true)}
+          onOpenReminders={() => setIsReminderOpen(true)}
+          remindersEnabled={reminderSettings.enabled}
           onResetData={handleResetData}
           ordersCount={activeDayOrders.length}
         />
@@ -360,6 +417,15 @@ export const App: React.FC = () => {
           isOpen={!!invoiceOrder}
           onClose={() => setInvoiceOrder(null)}
           onUpdatePayment={handleDetailedPaymentUpdate}
+        />
+
+        {/* Reminder Settings Modal */}
+        <ReminderModal
+          isOpen={isReminderOpen}
+          onClose={() => setIsReminderOpen(false)}
+          settings={reminderSettings}
+          onUpdateSettings={handleUpdateReminderSettings}
+          orders={orders}
         />
       </div>
     </div>

@@ -2,6 +2,7 @@ import { INITIAL_PRICELIST } from './data/initialPricelist';
 import { matchSnackItem } from './utils/matcher';
 import { parseRawOrdersText, parsePriceText } from './utils/parser';
 import { addDaysToDateStr, formatDateIndo } from './utils/date';
+import { computeReminderDate, getUpcomingReminders } from './utils/notifications';
 import { generateKitchenSummaryText, generateDeliveryScheduleText } from './utils/whatsapp';
 
 console.log('====================================================');
@@ -169,6 +170,29 @@ const deliveryText = generateDeliveryScheduleText('2026-11-24', [
 ]);
 assert(kitchenSummary.includes('Selasa, 24 November 2026'), 'Kitchen summary header valid', 'Kitchen summary header failed');
 assert(!deliveryText.includes('BatalTest'), 'Cancelled orders excluded from delivery WA text', 'Cancelled order leaked into delivery text');
+
+// 6. Test Reminder Time Calculations
+console.log('\n6. Testing Delivery Reminder Calculations:');
+const remDate = computeReminderDate('2026-12-05', '06:30', 60);
+assert(
+  !!remDate && remDate.getHours() === 5 && remDate.getMinutes() === 30,
+  'Reminder 60m before 06:30 triggers at 05:30',
+  'Reminder calculation failed'
+);
+const upcomingList = getUpcomingReminders(
+  [
+    { ...nov24Orders[0], id: 'rem-1', orderDate: '2026-12-05', deliveryTime: '08:00', orderStatus: 'PENDING' },
+    { ...nov24Orders[0], id: 'rem-2', orderDate: '2026-12-05', deliveryTime: '08:00', orderStatus: 'CANCELLED' },
+    { ...nov24Orders[0], id: 'rem-3', orderDate: '2026-12-05', deliveryTime: '08:00', orderStatus: 'COMPLETED' }
+  ],
+  60,
+  new Date(2026, 11, 5, 6, 0, 0).getTime()
+);
+assert(
+  upcomingList.length === 1 && upcomingList[0].orderId === 'rem-1',
+  'Only active non-completed/non-cancelled upcoming order scheduled',
+  `Expected 1 upcoming reminder, got ${upcomingList.length}`
+);
 
 console.log('\n====================================================');
 if (hasFailure) {

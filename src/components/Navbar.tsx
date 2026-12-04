@@ -1,11 +1,13 @@
 import React from 'react';
-import { 
-  CalendarClock, 
-  ChefHat, 
-  ClipboardPaste, 
-  Tag, 
-  Plus, 
-  RotateCcw 
+import {
+  CalendarClock,
+  ChefHat,
+  ClipboardPaste,
+  Tag,
+  Plus,
+  RotateCcw,
+  Bell,
+  BellRing
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -13,6 +15,8 @@ interface NavbarProps {
   setActiveTab: (tab: 'orders' | 'kitchen' | 'paste' | 'menu') => void;
   onOpenNewOrder: () => void;
   onOpenSmartPaste: () => void;
+  onOpenReminders: () => void;
+  remindersEnabled: boolean;
   onResetData: () => void;
   ordersCount: number;
 }
@@ -22,6 +26,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   setActiveTab,
   onOpenNewOrder,
   onOpenSmartPaste,
+  onOpenReminders,
+  remindersEnabled,
   onResetData,
   ordersCount
 }) => {
@@ -45,7 +51,21 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              onClick={onOpenReminders}
+              title="Pengaturan Pengingat Jam Kirim"
+              className={`relative p-2 active:scale-95 transition-all rounded-lg ${
+                remindersEnabled
+                  ? 'text-amber-600 bg-amber-50 hover:bg-amber-100'
+                  : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {remindersEnabled ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
+              {remindersEnabled && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              )}
+            </button>
             <button
               onClick={onResetData}
               title="Reset ke Contoh"
