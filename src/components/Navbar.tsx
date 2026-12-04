@@ -103,21 +103,25 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <RotateCcw className="w-4 h-4" />
             </button>
-            <button
-              onClick={onOpenSmartPaste}
-              className="flex items-center gap-1 bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 px-2.5 py-1.5 rounded-lg text-xs font-semibold active:scale-95 transition-all"
-            >
-              <ClipboardPaste className="w-3.5 h-3.5 text-amber-600" />
-              <span>Paste WA</span>
-            </button>
-            <button
-              onClick={onOpenNewOrder}
-              className="flex items-center gap-1 bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs active:scale-95 transition-all"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Baru</span>
-            </button>
           </div>
+        </div>
+
+        {/* Mobile-Friendly Quick Action Row */}
+        <div className="max-w-md mx-auto px-4 pb-2.5 grid grid-cols-2 gap-2">
+          <button
+            onClick={onOpenNewOrder}
+            className="flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white py-2 px-3 rounded-xl text-xs font-bold shadow-xs active:scale-98 transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Pesanan</span>
+          </button>
+          <button
+            onClick={onOpenSmartPaste}
+            className="flex items-center justify-center gap-1.5 bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 py-2 px-3 rounded-xl text-xs font-bold active:scale-98 transition-all"
+          >
+            <ClipboardPaste className="w-4 h-4 text-amber-600" />
+            <span>Paste WA</span>
+          </button>
         </div>
       </header>
 
