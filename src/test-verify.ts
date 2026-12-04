@@ -3,7 +3,8 @@ import { matchSnackItem } from './utils/matcher';
 import { parseRawOrdersText, parsePriceText } from './utils/parser';
 import { addDaysToDateStr, formatDateIndo } from './utils/date';
 import { computeReminderDate, getUpcomingReminders } from './utils/notifications';
-import { generateKitchenSummaryText, generateDeliveryScheduleText } from './utils/whatsapp';
+import { buildSalesReport } from './utils/reports';
+import { generateKitchenSummaryText, generateDeliveryScheduleText, generateMonthlyReportText } from './utils/whatsapp';
 
 console.log('====================================================');
 console.log('🧪 TESTING RINSKY ORDER APP LOGIC & SMART PARSER');
@@ -192,6 +193,43 @@ assert(
   upcomingList.length === 1 && upcomingList[0].orderId === 'rem-1',
   'Only active non-completed/non-cancelled upcoming order scheduled',
   `Expected 1 upcoming reminder, got ${upcomingList.length}`
+);
+
+// 7. Test Daily, Weekly & Monthly Sales Report
+console.log('\n7. Testing Daily, Weekly & Monthly Sales Reports:');
+const reportSample = buildSalesReport(
+  [
+    ...parsed,
+    { ...nov24Orders[0], id: 'cancel-nov', orderStatus: 'CANCELLED', totalPrice: 999000 }
+  ],
+  '2026-11-24',
+  '2026-11'
+);
+assert(
+  reportSample.daily.totalOmset === 930000,
+  'Daily 24 Nov omset === 930000 (excluding cancelled)',
+  `Expected daily 930000, got ${reportSample.daily.totalOmset}`
+);
+assert(
+  reportSample.weekly.totalOmset === 1362500,
+  'Weekly (23-29 Nov) omset === 1362500',
+  `Expected weekly 1362500, got ${reportSample.weekly.totalOmset}`
+);
+assert(
+  reportSample.monthly.totalOmset === 1362500 && reportSample.monthly.orderCount === 7,
+  'Monthly Nov 2026 omset === 1362500 across 7 orders',
+  `Expected monthly 1362500/7, got ${reportSample.monthly.totalOmset}/${reportSample.monthly.orderCount}`
+);
+assert(
+  reportSample.monthly.weeklyBreakdown.length >= 4 && reportSample.monthly.dailyBreakdown.length === 2,
+  'Monthly report contains weekly buckets & 2 active days',
+  'Monthly breakdown buckets failed'
+);
+const monthlyText = generateMonthlyReportText(reportSample.monthly);
+assert(
+  monthlyText.includes('November 2026') && monthlyText.includes('1.362.500'),
+  'Monthly WhatsApp report text formatted properly',
+  'Monthly WhatsApp report text failed'
 );
 
 console.log('\n====================================================');

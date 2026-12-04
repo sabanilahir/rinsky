@@ -4,11 +4,23 @@ import {
   Plus,
   Edit2,
   Check,
-  TrendingUp
+  TrendingUp,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Share2,
+  Award,
+  Calendar
 } from 'lucide-react';
 import { SnackMenuItem, SnackCategory, Order } from '../types/order';
-import { formatRupiah, formatDateIndo } from '../utils/whatsapp';
+import {
+  formatRupiah,
+  formatDateIndo,
+  generateMonthlyReportText,
+  openWhatsApp
+} from '../utils/whatsapp';
 import { generateUniqueId } from '../utils/date';
+import { buildSalesReport, shiftMonthKey } from '../utils/reports';
 
 interface MenuPriceViewProps {
   pricelist: SnackMenuItem[];
@@ -16,6 +28,8 @@ interface MenuPriceViewProps {
   orders: Order[];
   selectedDate: string;
 }
+
+type ReportPeriod = 'daily' | 'weekly' | 'monthly';
 
 export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
   pricelist,
@@ -28,6 +42,11 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editPrice, setEditPrice] = useState<number>(0);
 
+  // Report state
+  const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('monthly');
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => selectedDate.slice(0, 7));
+  const [copiedReport, setCopiedReport] = useState(false);
+
   // New snack state
   const [showAddModal, setShowAddModal] = useState(false);
   const [newName, setNewName] = useState('');
@@ -35,20 +54,33 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
   const [newPrice, setNewPrice] = useState<number>(4000);
   const [newAliases, setNewAliases] = useState('');
 
-  // Daily Omset Calculations (exclude cancelled orders)
-  const activeOrders = orders.filter(o => o.orderStatus !== 'CANCELLED');
-  const dayOrders = activeOrders.filter(o => o.orderDate === selectedDate);
-  const totalDayOmset = dayOrders.reduce((acc, o) => acc + o.totalPrice, 0);
-  const totalCollected = dayOrders.reduce((acc, o) => {
-    if (o.paymentStatus === 'PAID') return acc + o.totalPrice;
-    if (o.paymentStatus === 'DP') {
-      return acc + Math.min(o.totalPrice, Math.max(0, o.paidAmount || 0));
-    }
-    return acc;
-  }, 0);
-  const totalUnpaid = Math.max(0, totalDayOmset - totalCollected);
+  const report = buildSalesReport(orders, selectedDate, selectedMonth);
 
-  const allOrdersOmset = activeOrders.reduce((acc, o) => acc + o.totalPrice, 0);
+  const activeSummary =
+    reportPeriod === 'daily'
+      ? report.daily
+      : reportPeriod === 'weekly'
+      ? report.weekly
+      : report.monthly;
+
+  const activePeriodSubtitle =
+    reportPeriod === 'daily'
+      ? formatDateIndo(report.daily.date)
+      : reportPeriod === 'weekly'
+      ? `Minggu ${report.weekly.label}`
+      : report.monthly.monthLabel;
+
+  const handleCopyMonthlyReport = () => {
+    const text = generateMonthlyReportText(report.monthly);
+    navigator.clipboard.writeText(text);
+    setCopiedReport(true);
+    setTimeout(() => setCopiedReport(false), 2000);
+  };
+
+  const handleShareMonthlyWA = () => {
+    const text = generateMonthlyReportText(report.monthly);
+    openWhatsApp(text);
+  };
 
   const startEditPrice = (item: SnackMenuItem) => {
     setEditingId(item.id);
@@ -97,44 +129,271 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
 
   return (
     <div className="space-y-4 pb-20">
-      {/* Omset Summary Card */}
-      <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white rounded-2xl p-4 shadow-sm">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-amber-500 rounded-xl text-white">
+      {/* Sales Report Card (Daily / Weekly / Monthly) */}
+      <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white rounded-2xl p-4 shadow-sm space-y-3">
+        {/* Period Switcher */}
+        <div className="grid grid-cols-3 gap-1 bg-slate-800/90 p-1 rounded-xl border border-slate-700/60">
+          {[
+            { id: 'daily' as ReportPeriod, label: 'Harian' },
+            { id: 'weekly' as ReportPeriod, label: 'Mingguan' },
+            { id: 'monthly' as ReportPeriod, label: 'Bulanan' }
+          ].map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setReportPeriod(tab.id)}
+              className={`py-1.5 rounded-lg text-xs font-bold transition-all ${
+                reportPeriod === tab.id
+                  ? 'bg-amber-500 text-white shadow-xs'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Month Selector when Monthly tab is active */}
+        {reportPeriod === 'monthly' && (
+          <div className="flex items-center justify-between bg-slate-800/70 px-2.5 py-1.5 rounded-xl border border-slate-700/50">
+            <button
+              type="button"
+              onClick={() => setSelectedMonth(prev => shiftMonthKey(prev, -1))}
+              aria-label="Bulan sebelumnya"
+              className="p-1 text-slate-300 hover:text-white rounded-lg hover:bg-slate-700"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+              <Calendar className="w-3.5 h-3.5" />
+              <span>{report.monthly.monthLabel}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedMonth(prev => shiftMonthKey(prev, 1))}
+              aria-label="Bulan berikutnya"
+              className="p-1 text-slate-300 hover:text-white rounded-lg hover:bg-slate-700"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Headline Metric */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-2 bg-amber-500 rounded-xl text-white shrink-0">
               <TrendingUp className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="font-bold text-sm">Ringkasan Omset Harian</h3>
-              <p className="text-[11px] text-slate-400">{formatDateIndo(selectedDate)}</p>
+            <div className="min-w-0">
+              <h3 className="font-bold text-sm">
+                {reportPeriod === 'daily'
+                  ? 'Nominal Terjual Harian'
+                  : reportPeriod === 'weekly'
+                  ? 'Nominal Terjual Mingguan'
+                  : 'Nominal Terjual Bulanan'}
+              </h3>
+              <p className="text-[11px] text-slate-400 truncate">{activePeriodSubtitle}</p>
             </div>
           </div>
-          <div className="text-right">
-            <span className="text-xs text-slate-400 block">Total Omset Hari Ini</span>
-            <span className="font-mono font-extrabold text-amber-400 text-lg">
-              {formatRupiah(totalDayOmset)}
+          <div className="text-right shrink-0">
+            <span className="font-mono font-extrabold text-amber-400 text-lg block">
+              {formatRupiah(activeSummary.totalOmset)}
+            </span>
+            <span className="text-[10px] text-slate-400">
+              {activeSummary.orderCount} pesanan • {activeSummary.totalPcs} pcs
             </span>
           </div>
         </div>
 
+        {/* Collected vs Unpaid */}
         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-700/60 text-xs">
           <div className="bg-slate-800/80 p-2 rounded-xl">
-            <span className="text-emerald-400 block text-[10px] uppercase font-bold">Uang Masuk (Lunas + DP)</span>
-            <span className="font-mono font-bold text-white text-sm">{formatRupiah(totalCollected)}</span>
+            <span className="text-emerald-400 block text-[10px] uppercase font-bold">
+              Uang Masuk (Lunas + DP)
+            </span>
+            <span className="font-mono font-bold text-white text-sm">
+              {formatRupiah(activeSummary.collected)}
+            </span>
           </div>
           <div className="bg-slate-800/80 p-2 rounded-xl">
-            <span className="text-rose-400 block text-[10px] uppercase font-bold">Piutang (Sisa Tagihan)</span>
-            <span className="font-mono font-bold text-white text-sm">{formatRupiah(totalUnpaid)}</span>
+            <span className="text-rose-400 block text-[10px] uppercase font-bold">
+              Piutang (Sisa Tagihan)
+            </span>
+            <span className="font-mono font-bold text-white text-sm">
+              {formatRupiah(activeSummary.unpaid)}
+            </span>
           </div>
         </div>
 
-        <div className="mt-2 text-right text-[11px] text-slate-400">
-          Akumulasi semua tanggal: <span className="text-white font-mono font-bold">{formatRupiah(allOrdersOmset)}</span>
+        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+          <span>
+            Akumulasi semua tanggal:{' '}
+            <span className="text-white font-mono font-bold">{formatRupiah(report.allTimeOmset)}</span>
+          </span>
+          {reportPeriod === 'monthly' && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleCopyMonthlyReport}
+                className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 px-2 py-1 rounded-lg text-[10px] font-semibold"
+              >
+                {copiedReport ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedReport ? 'Tersalin' : 'Salin'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleShareMonthlyWA}
+                className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded-lg text-[10px] font-bold"
+              >
+                <Share2 className="w-3 h-3" />
+                <span>WA</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
+      {/* Weekly Breakdown Detail */}
+      {reportPeriod === 'weekly' && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2 shadow-2xs">
+          <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+            Rincian Harian Minggu Ini ({report.weekly.label})
+          </h4>
+          <div className="space-y-1.5">
+            {report.weekly.days.map(day => (
+              <div
+                key={day.date}
+                className={`flex items-center justify-between text-xs px-2.5 py-1.5 rounded-xl border ${
+                  day.date === selectedDate
+                    ? 'bg-amber-50 border-amber-200'
+                    : 'bg-slate-50 border-slate-100'
+                }`}
+              >
+                <div>
+                  <span className="font-semibold text-slate-800">{day.shortLabel}</span>
+                  <span className="text-[10px] text-slate-400 ml-2">
+                    {day.orderCount > 0 ? `${day.orderCount} psn • ${day.totalPcs} pcs` : 'Tidak ada order'}
+                  </span>
+                </div>
+                <span
+                  className={`font-mono font-bold ${
+                    day.totalOmset > 0 ? 'text-slate-900' : 'text-slate-300'
+                  }`}
+                >
+                  {formatRupiah(day.totalOmset)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Monthly Detailed Breakdowns (Weekly + Daily + Top Items) */}
+      {reportPeriod === 'monthly' && (
+        <div className="space-y-3">
+          {/* Weekly Breakdown inside Month */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2 shadow-2xs">
+            <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+              Rekap Mingguan — {report.monthly.monthLabel}
+            </h4>
+            <div className="space-y-1.5">
+              {report.monthly.weeklyBreakdown.map(w => (
+                <div
+                  key={w.weekIndex}
+                  className="flex items-center justify-between text-xs bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-100"
+                >
+                  <div>
+                    <span className="font-semibold text-slate-800 block">{w.label}</span>
+                    <span className="text-[10px] text-slate-500">
+                      {w.orderCount} pesanan • {w.totalPcs} pcs
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span
+                      className={`font-mono font-bold block ${
+                        w.totalOmset > 0 ? 'text-slate-900' : 'text-slate-300'
+                      }`}
+                    >
+                      {formatRupiah(w.totalOmset)}
+                    </span>
+                    {w.unpaid > 0 && (
+                      <span className="text-[10px] text-rose-600 font-mono">
+                        Piutang {formatRupiah(w.unpaid)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Daily Breakdown inside Month */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2 shadow-2xs">
+            <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+              Rekap Harian — {report.monthly.monthLabel}
+            </h4>
+            {report.monthly.dailyBreakdown.length === 0 ? (
+              <p className="text-xs text-slate-400 italic text-center py-2">
+                Belum ada pesanan pada bulan {report.monthly.monthLabel}.
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                {report.monthly.dailyBreakdown.map(d => (
+                  <div
+                    key={d.date}
+                    className="flex items-center justify-between text-xs bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-100"
+                  >
+                    <div>
+                      <span className="font-semibold text-slate-800">{d.shortLabel}</span>
+                      <span className="text-[10px] text-slate-500 ml-2">
+                        {d.orderCount} psn • {d.totalPcs} pcs
+                      </span>
+                    </div>
+                    <span className="font-mono font-bold text-slate-900">
+                      {formatRupiah(d.totalOmset)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Top 5 Items in Month */}
+          {report.monthly.topItems.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2 shadow-2xs">
+              <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-amber-500" />
+                Kue Terlaris — {report.monthly.monthLabel}
+              </h4>
+              <div className="space-y-1.5">
+                {report.monthly.topItems.map((it, idx) => (
+                  <div
+                    key={it.name}
+                    className="flex items-center justify-between text-xs bg-amber-50/50 px-2.5 py-1.5 rounded-xl border border-amber-100"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-amber-500 text-white font-bold text-[10px] flex items-center justify-center">
+                        {idx + 1}
+                      </span>
+                      <span className="font-semibold text-slate-800">{it.name}</span>
+                    </div>
+                    <div className="text-right font-mono">
+                      <span className="font-bold text-amber-800">{it.qty} pcs</span>
+                      <span className="text-[10px] text-slate-500 ml-1.5">
+                        ({formatRupiah(it.revenue)})
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Header Pricelist & Add Button */}
-      <div className="flex items-center justify-between pt-1">
+      <div className="flex items-center justify-between pt-2">
         <div>
           <h3 className="font-bold text-slate-900 text-base">Pricelist Aneka Kue</h3>
           <p className="text-xs text-slate-500">Master harga resmi @rinsky_id</p>

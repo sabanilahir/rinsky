@@ -1,5 +1,6 @@
 import { Order, KitchenItemBreakdown } from '../types/order';
 import { formatDateIndo, getTodayDateStr } from './date';
+import { MonthlySalesReport } from './reports';
 
 export { formatDateIndo };
 
@@ -128,6 +129,44 @@ export function generateCustomerReceiptText(order: Order): string {
   if (order.notes) text += `Catatan: ${order.notes}\n`;
   text += `───────────────────\n`;
   text += `Terima kasih atas kepercayaannya memesan di *@rinsky_id*! 🙏❤️\n`;
+  text += `_Rinsky Snack & Cake_`;
+  return text;
+}
+
+// 4. WhatsApp Text for Monthly Sales Report
+export function generateMonthlyReportText(report: MonthlySalesReport): string {
+  let text = `*📊 LAPORAN PENJUALAN BULANAN @rinsky_id*\n`;
+  text += `🗓️ *${report.monthLabel}*\n`;
+  text += `───────────────────\n`;
+  text += `💰 *Total Terjual:* ${formatRupiah(report.totalOmset)}\n`;
+  text += `✅ *Uang Masuk (Lunas + DP):* ${formatRupiah(report.collected)}\n`;
+  text += `🔴 *Piutang:* ${formatRupiah(report.unpaid)}\n`;
+  text += `📦 *Total Pesanan:* ${report.orderCount} pesanan (${report.totalPcs} pcs)\n\n`;
+
+  if (report.weeklyBreakdown.length > 0) {
+    text += `*📅 Rincian Mingguan:*\n`;
+    report.weeklyBreakdown.forEach(w => {
+      text += `• ${w.label}: *${formatRupiah(w.totalOmset)}* (${w.orderCount} psn, ${w.totalPcs} pcs)\n`;
+    });
+    text += `\n`;
+  }
+
+  if (report.dailyBreakdown.length > 0) {
+    text += `*📆 Rincian Harian:*\n`;
+    report.dailyBreakdown.forEach(d => {
+      text += `• ${d.shortLabel}: *${formatRupiah(d.totalOmset)}* (${d.orderCount} psn, ${d.totalPcs} pcs)\n`;
+    });
+    text += `\n`;
+  }
+
+  if (report.topItems.length > 0) {
+    text += `*🏆 Kue Terlaris:*\n`;
+    report.topItems.forEach((it, idx) => {
+      text += `${idx + 1}. ${it.name} — ${it.qty} pcs (${formatRupiah(it.revenue)})\n`;
+    });
+  }
+
+  text += `───────────────────\n`;
   text += `_Rinsky Snack & Cake_`;
   return text;
 }

@@ -138,7 +138,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             <Tag className="w-5 h-5" />
-            <span className="text-[10px]">Pricelist</span>
+            <span className="text-[10px]">Laporan & Menu</span>
           </button>
         </div>
       </nav>
