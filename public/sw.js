@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rinsky-cache-v1';
+const CACHE_NAME = 'rinsky-cache-v2';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -32,11 +32,39 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+
+  const isNavigation =
+    event.request.mode === 'navigate' ||
+    (event.request.headers.get('accept') || '').includes('text/html');
+
+  // Network-first for HTML navigation so new Vercel deployments take effect immediately
+  if (isNavigation) {
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          const cloned = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put('/index.html', cloned));
+          return response;
+        })
+        .catch(() => caches.match('/index.html').then(res => res || caches.match('/')))
+    );
+    return;
+  }
+
+  // Cache-first with network fallback for static assets
   event.respondWith(
-    caches.match(event.request).then(response => {
-      return response || fetch(event.request);
-    }).catch(() => {
-      return caches.match('/');
+    caches.match(event.request).then(cached => {
+      return (
+        cached ||
+        fetch(event.request).then(response => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const cloned = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, cloned));
+          }
+          return response;
+        })
+      );
     })
   );
 });
