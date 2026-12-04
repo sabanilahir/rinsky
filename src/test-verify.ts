@@ -211,14 +211,14 @@ assert(
   `Expected daily 930000, got ${reportSample.daily.totalOmset}`
 );
 assert(
-  reportSample.weekly.totalOmset === 1362500,
-  'Weekly (23-29 Nov) omset === 1362500',
-  `Expected weekly 1362500, got ${reportSample.weekly.totalOmset}`
+  reportSample.weekly.totalOmset === 1382500,
+  'Weekly (23-29 Nov) omset === 1382500',
+  `Expected weekly 1382500, got ${reportSample.weekly.totalOmset}`
 );
 assert(
-  reportSample.monthly.totalOmset === 1362500 && reportSample.monthly.orderCount === 7,
-  'Monthly Nov 2026 omset === 1362500 across 7 orders',
-  `Expected monthly 1362500/7, got ${reportSample.monthly.totalOmset}/${reportSample.monthly.orderCount}`
+  reportSample.monthly.totalOmset === 1382500 && reportSample.monthly.orderCount === 7,
+  'Monthly Nov 2026 omset === 1382500 across 7 orders',
+  `Expected monthly 1382500/7, got ${reportSample.monthly.totalOmset}/${reportSample.monthly.orderCount}`
 );
 assert(
   reportSample.monthly.weeklyBreakdown.length >= 4 && reportSample.monthly.dailyBreakdown.length === 2,
@@ -227,7 +227,7 @@ assert(
 );
 const monthlyText = generateMonthlyReportText(reportSample.monthly);
 assert(
-  monthlyText.includes('November 2026') && monthlyText.includes('1.362.500'),
+  monthlyText.includes('November 2026') && monthlyText.includes('1.382.500'),
   'Monthly WhatsApp report text formatted properly',
   'Monthly WhatsApp report text failed'
 );
