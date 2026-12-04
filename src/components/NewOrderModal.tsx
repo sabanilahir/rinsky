@@ -1,17 +1,22 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Plus, 
-  Trash2, 
-  Check, 
-  Clock, 
-  MapPin, 
-  User, 
-  Tag, 
-  ShoppingBag 
+import React, { useState } from 'react';
+import {
+  X,
+  Plus,
+  Trash2,
+  Check,
+  ShoppingBag
 } from 'lucide-react';
-import { Order, OrderItem, PaymentStatus, OrderStatus, SnackMenuItem, SnackCategory } from '../types/order';
+import {
+  Order,
+  OrderItem,
+  PaymentStatus,
+  OrderStatus,
+  SnackMenuItem,
+  SnackCategory
+} from '../types/order';
 import { formatRupiah } from '../utils/whatsapp';
+import { generateUniqueId } from '../utils/date';
+import { normalizeTime } from '../utils/parser';
 
 interface NewOrderModalProps {
   isOpen: boolean;
@@ -22,92 +27,145 @@ interface NewOrderModalProps {
   pricelist: SnackMenuItem[];
 }
 
-export const NewOrderModal: React.FC<NewOrderModalProps> = ({
-  isOpen,
+const PAYMENT_METHODS = ['Transfer Bank', 'Transfer BCA', 'QRIS', 'Tunai'];
+
+const NewOrderModalContent: React.FC<Omit<NewOrderModalProps, 'isOpen'>> = ({
   onClose,
   onSaveOrder,
   editOrder,
   defaultDate,
   pricelist
 }) => {
-  const [orderDate, setOrderDate] = useState(defaultDate);
-  const [deliveryTime, setDeliveryTime] = useState('06:00');
-  const [customerName, setCustomerName] = useState('');
-  const [location, setLocation] = useState('');
-  const [items, setItems] = useState<OrderItem[]>([]);
-  const [totalPrice, setTotalPrice] = useState<number>(0);
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('UNPAID');
-  const [orderStatus, setOrderStatus] = useState<OrderStatus>('PENDING');
-  const [notes, setNotes] = useState('');
+  const initialItems = editOrder ? editOrder.items.map(it => ({ ...it })) : [];
+  const initialCalculated = initialItems.reduce((acc, it) => acc + it.totalPrice, 0);
+
+  const [orderDate, setOrderDate] = useState(editOrder ? editOrder.orderDate : defaultDate);
+  const [deliveryTime, setDeliveryTime] = useState(editOrder ? editOrder.deliveryTime : '06:00');
+  const [customerName, setCustomerName] = useState(editOrder ? editOrder.customerName : '');
+  const [location, setLocation] = useState(editOrder ? editOrder.location : '');
+  const [items, setItems] = useState<OrderItem[]>(initialItems);
+  const [totalPrice, setTotalPrice] = useState<number>(editOrder ? editOrder.totalPrice : 0);
+  const [isCustomTotal, setIsCustomTotal] = useState<boolean>(
+    editOrder ? editOrder.totalPrice !== initialCalculated : false
+  );
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(
+    editOrder ? editOrder.paymentStatus : 'UNPAID'
+  );
+  const [dpInput, setDpInput] = useState<string>(
+    editOrder?.paidAmount && editOrder.paidAmount > 0 ? String(editOrder.paidAmount) : ''
+  );
+  const [paymentMethod, setPaymentMethod] = useState<string>(
+    editOrder?.paymentMethod || 'Transfer Bank'
+  );
+  const [orderStatus, setOrderStatus] = useState<OrderStatus>(
+    editOrder ? editOrder.orderStatus : 'PENDING'
+  );
+  const [notes, setNotes] = useState(editOrder?.notes || '');
   const [activeCategory, setActiveCategory] = useState<SnackCategory>('asin');
 
-  useEffect(() => {
-    if (editOrder) {
-      setOrderDate(editOrder.orderDate);
-      setDeliveryTime(editOrder.deliveryTime);
-      setCustomerName(editOrder.customerName);
-      setLocation(editOrder.location);
-      setItems(editOrder.items);
-      setTotalPrice(editOrder.totalPrice);
-      setPaymentStatus(editOrder.paymentStatus);
-      setOrderStatus(editOrder.orderStatus);
-      setNotes(editOrder.notes || '');
-    } else {
-      setOrderDate(defaultDate);
-      setDeliveryTime('06:00');
-      setCustomerName('');
-      setLocation('');
-      setItems([]);
-      setTotalPrice(0);
-      setPaymentStatus('UNPAID');
-      setOrderStatus('PENDING');
-      setNotes('');
-    }
-  }, [editOrder, defaultDate, isOpen]);
+  // Custom item inline form
+  const [showCustomItem, setShowCustomItem] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customQty, setCustomQty] = useState<number>(5);
+  const [customPrice, setCustomPrice] = useState<number>(4000);
 
-  // Recalculate total if items change
   const calculatedTotal = items.reduce((acc, it) => acc + it.totalPrice, 0);
+
+  const applyItemsUpdate = (nextItems: OrderItem[]) => {
+    setItems(nextItems);
+    if (!isCustomTotal) {
+      setTotalPrice(nextItems.reduce((acc, it) => acc + it.totalPrice, 0));
+    }
+  };
 
   const addItemFromMenu = (menuItem: SnackMenuItem) => {
     const existingIdx = items.findIndex(it => it.name === menuItem.name && !it.packageGroup);
     if (existingIdx >= 0) {
-      const updated = [...items];
-      updated[existingIdx].qty += 5;
-      updated[existingIdx].totalPrice = updated[existingIdx].qty * updated[existingIdx].pricePerUnit;
-      setItems(updated);
-      setTotalPrice(updated.reduce((a, b) => a + b.totalPrice, 0));
+      const updated = items.map((it, idx) =>
+        idx === existingIdx
+          ? {
+              ...it,
+              qty: it.qty + 5,
+              totalPrice: (it.qty + 5) * it.pricePerUnit
+            }
+          : it
+      );
+      applyItemsUpdate(updated);
     } else {
       const newItem: OrderItem = {
-        id: `it-${Date.now()}-${items.length + 1}`,
+        id: generateUniqueId('it'),
         name: menuItem.name,
         qty: 5,
         pricePerUnit: menuItem.price,
         totalPrice: 5 * menuItem.price
       };
-      const updated = [...items, newItem];
-      setItems(updated);
-      setTotalPrice(updated.reduce((a, b) => a + b.totalPrice, 0));
+      applyItemsUpdate([...items, newItem]);
     }
+  };
+
+  const handleAddCustomItem = () => {
+    if (!customName.trim()) return;
+    const safeQty = Math.max(1, Number.isFinite(customQty) ? customQty : 1);
+    const safePrice = Math.max(0, Number.isFinite(customPrice) ? customPrice : 0);
+    const newItem: OrderItem = {
+      id: generateUniqueId('it'),
+      name: customName.trim(),
+      qty: safeQty,
+      pricePerUnit: safePrice,
+      totalPrice: safeQty * safePrice
+    };
+    applyItemsUpdate([...items, newItem]);
+    setCustomName('');
+    setCustomQty(5);
+    setCustomPrice(4000);
+    setShowCustomItem(false);
   };
 
   const updateItemQty = (index: number, newQty: number) => {
     if (newQty <= 0) {
-      const updated = items.filter((_, idx) => idx !== index);
-      setItems(updated);
-      setTotalPrice(updated.reduce((a, b) => a + b.totalPrice, 0));
+      applyItemsUpdate(items.filter((_, idx) => idx !== index));
       return;
     }
-    const updated = [...items];
-    updated[index].qty = newQty;
-    updated[index].totalPrice = newQty * updated[index].pricePerUnit;
+    const updated = items.map((it, idx) =>
+      idx === index
+        ? {
+            ...it,
+            qty: newQty,
+            totalPrice: newQty * it.pricePerUnit
+          }
+        : it
+    );
+    applyItemsUpdate(updated);
+  };
+
+  const updateItemPrice = (index: number, newPrice: number) => {
+    const safePrice = Math.max(0, Number.isFinite(newPrice) ? newPrice : 0);
+    const updated = items.map((it, idx) =>
+      idx === index
+        ? {
+            ...it,
+            pricePerUnit: safePrice,
+            totalPrice: it.qty * safePrice
+          }
+        : it
+    );
+    applyItemsUpdate(updated);
+  };
+
+  const updateItemMeta = (index: number, field: 'packageGroup' | 'note', value: string) => {
+    const updated = items.map((it, idx) =>
+      idx === index
+        ? {
+            ...it,
+            [field]: value || undefined
+          }
+        : it
+    );
     setItems(updated);
-    setTotalPrice(updated.reduce((a, b) => a + b.totalPrice, 0));
   };
 
   const removeItem = (index: number) => {
-    const updated = items.filter((_, idx) => idx !== index);
-    setItems(updated);
-    setTotalPrice(updated.reduce((a, b) => a + b.totalPrice, 0));
+    applyItemsUpdate(items.filter((_, idx) => idx !== index));
   };
 
   const handleSave = () => {
@@ -116,17 +174,37 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
       return;
     }
 
+    const finalTotal = isCustomTotal
+      ? Math.max(0, Number.isFinite(totalPrice) ? totalPrice : 0)
+      : calculatedTotal;
+
+    const parsedDp = parseInt(dpInput, 10);
+    const finalPaidAmount =
+      paymentStatus === 'PAID'
+        ? finalTotal
+        : paymentStatus === 'DP'
+        ? Math.min(finalTotal, Math.max(0, isNaN(parsedDp) ? 0 : parsedDp))
+        : 0;
+
     const orderToSave: Order = {
-      id: editOrder ? editOrder.id : `ord-${Date.now()}`,
+      id: editOrder ? editOrder.id : generateUniqueId('ord'),
+      invoiceNumber: editOrder?.invoiceNumber,
       orderDate,
-      deliveryTime,
+      deliveryTime: normalizeTime(deliveryTime),
       customerName: customerName.trim(),
       location: location.trim() || '-',
       items,
-      totalPrice: totalPrice > 0 ? totalPrice : calculatedTotal,
+      totalPrice: finalTotal,
       paymentStatus,
+      paidAmount: finalPaidAmount,
+      paymentMethod: paymentStatus !== 'UNPAID' ? paymentMethod : undefined,
+      paidAt:
+        paymentStatus === 'PAID'
+          ? editOrder?.paidAt || new Date().toISOString()
+          : undefined,
       orderStatus,
-      notes: notes.trim(),
+      notes: notes.trim() || undefined,
+      rawText: editOrder?.rawText,
       createdAt: editOrder ? editOrder.createdAt : new Date().toISOString()
     };
 
@@ -134,8 +212,9 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
     onClose();
   };
 
-  if (!isOpen) return null;
-
+  const availableCategories: SnackCategory[] = pricelist.some(it => it.category === 'lainnya')
+    ? ['asin', 'manis', 'tradisional', 'lainnya']
+    : ['asin', 'manis', 'tradisional'];
   const filteredPricelist = pricelist.filter(it => it.category === activeCategory);
 
   return (
@@ -156,6 +235,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label="Tutup modal pesanan"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
           >
             <X className="w-5 h-5" />
@@ -213,10 +293,10 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
 
           {/* Quick Menu Selection */}
           <div className="pt-2 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
               <span className="text-xs font-bold text-slate-800">Pilih Menu @rinsky_id (+5 pcs)</span>
               <div className="flex gap-1 text-[10px]">
-                {(['asin', 'manis', 'tradisional'] as SnackCategory[]).map(cat => (
+                {availableCategories.map(cat => (
                   <button
                     key={cat}
                     onClick={() => setActiveCategory(cat)}
@@ -232,7 +312,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1 bg-slate-50 rounded-xl border border-slate-200">
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1.5 bg-slate-50 rounded-xl border border-slate-200">
               {filteredPricelist.map(snack => (
                 <button
                   key={snack.id}
@@ -244,6 +324,51 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
                   <span className="text-[10px] text-slate-400">@{formatRupiah(snack.price)}</span>
                 </button>
               ))}
+            </div>
+
+            <div className="mt-2">
+              <button
+                type="button"
+                onClick={() => setShowCustomItem(prev => !prev)}
+                className="text-[11px] font-semibold text-amber-700 hover:text-amber-800 underline"
+              >
+                {showCustomItem ? 'Tutup item custom' : '+ Tambah item di luar pricelist'}
+              </button>
+
+              {showCustomItem && (
+                <div className="mt-2 grid grid-cols-12 gap-1.5 bg-amber-50/60 p-2 rounded-xl border border-amber-200">
+                  <input
+                    type="text"
+                    placeholder="Nama kue"
+                    value={customName}
+                    onChange={e => setCustomName(e.target.value)}
+                    className="col-span-5 text-xs p-1.5 rounded-lg border border-slate-200 bg-white"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Qty"
+                    value={customQty}
+                    onChange={e => setCustomQty(Number(e.target.value))}
+                    className="col-span-2 text-xs p-1.5 rounded-lg border border-slate-200 bg-white font-mono text-center"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Harga"
+                    value={customPrice}
+                    onChange={e => setCustomPrice(Number(e.target.value))}
+                    className="col-span-3 text-xs p-1.5 rounded-lg border border-slate-200 bg-white font-mono text-right"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomItem}
+                    className="col-span-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold"
+                  >
+                    +Add
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -258,43 +383,93 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
                 Belum ada kue dipilih. Klik menu di atas.
               </p>
             ) : (
-              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                 {items.map((it, idx) => (
-                  <div key={idx} className="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200 text-xs">
-                    <div>
-                      <div className="font-semibold text-slate-800">{it.name}</div>
-                      <div className="text-[10px] text-slate-400">@{formatRupiah(it.pricePerUnit)}</div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5">
-                        <button
-                          onClick={() => updateItemQty(idx, it.qty - 5)}
-                          className="font-bold text-slate-500 hover:text-slate-800 px-1"
-                        >
-                          -5
-                        </button>
-                        <span className="font-mono font-bold text-amber-700 min-w-[28px] text-center">
-                          {it.qty}
-                        </span>
-                        <button
-                          onClick={() => updateItemQty(idx, it.qty + 5)}
-                          className="font-bold text-slate-500 hover:text-slate-800 px-1"
-                        >
-                          +5
-                        </button>
+                  <div key={it.id || idx} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-slate-800 truncate">{it.name}</div>
+                        <div className="flex items-center gap-1 text-[10px] text-slate-500 mt-0.5">
+                          <span>@Rp</span>
+                          <input
+                            type="number"
+                            min={0}
+                            value={it.pricePerUnit}
+                            onChange={e => updateItemPrice(idx, Number(e.target.value))}
+                            className="w-16 font-mono font-semibold text-slate-700 bg-white border border-slate-200 rounded px-1 py-0.5 text-right"
+                          />
+                        </div>
                       </div>
 
-                      <span className="font-mono font-semibold text-slate-700 min-w-[65px] text-right">
-                        {formatRupiah(it.totalPrice)}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center bg-white border border-slate-300 rounded-lg px-1 py-0.5">
+                          <button
+                            type="button"
+                            onClick={() => updateItemQty(idx, it.qty - 5)}
+                            className="font-bold text-slate-400 hover:text-slate-700 px-1 text-[10px]"
+                          >
+                            -5
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateItemQty(idx, it.qty - 1)}
+                            className="font-bold text-slate-500 hover:text-slate-800 px-1"
+                          >
+                            -
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            value={it.qty}
+                            onChange={e => updateItemQty(idx, parseInt(e.target.value, 10) || 1)}
+                            className="w-10 font-mono font-bold text-amber-700 text-center bg-transparent focus:outline-hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => updateItemQty(idx, it.qty + 1)}
+                            className="font-bold text-slate-500 hover:text-slate-800 px-1"
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateItemQty(idx, it.qty + 5)}
+                            className="font-bold text-slate-400 hover:text-slate-700 px-1 text-[10px]"
+                          >
+                            +5
+                          </button>
+                        </div>
 
-                      <button
-                        onClick={() => removeItem(idx)}
-                        className="text-slate-400 hover:text-rose-600 p-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <span className="font-mono font-semibold text-slate-700 min-w-[62px] text-right">
+                          {formatRupiah(it.totalPrice)}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => removeItem(idx)}
+                          aria-label="Hapus item"
+                          className="text-slate-400 hover:text-rose-600 p-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Kemasan (mis: 1 dus / Kue nampan)"
+                        value={it.packageGroup || ''}
+                        onChange={e => updateItemMeta(idx, 'packageGroup', e.target.value)}
+                        className="text-[10px] px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Catatan item (mis: klo buat / pedas)"
+                        value={it.note || ''}
+                        onChange={e => updateItemMeta(idx, 'note', e.target.value)}
+                        className="text-[10px] px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700"
+                      />
                     </div>
                   </div>
                 ))}
@@ -302,7 +477,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
             )}
           </div>
 
-          {/* Total Price & Payment Status */}
+          {/* Total Price, Payment Status & Order Status */}
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
             <div>
               <label className="text-[11px] font-bold text-slate-600 block mb-1">
@@ -310,11 +485,29 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               </label>
               <input
                 type="number"
+                min={0}
                 value={totalPrice}
-                onChange={e => setTotalPrice(Number(e.target.value))}
+                onChange={e => {
+                  setIsCustomTotal(true);
+                  setTotalPrice(Number(e.target.value));
+                }}
                 className="w-full text-xs font-mono font-bold p-2.5 rounded-xl border border-slate-200 bg-slate-50"
               />
-              <span className="text-[10px] text-slate-400">Kalkulasi: {formatRupiah(calculatedTotal)}</span>
+              <div className="flex items-center justify-between text-[10px] text-slate-400 mt-0.5">
+                <span>Kalkulasi: {formatRupiah(calculatedTotal)}</span>
+                {isCustomTotal && totalPrice !== calculatedTotal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomTotal(false);
+                      setTotalPrice(calculatedTotal);
+                    }}
+                    className="text-amber-600 font-semibold underline"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
 
             <div>
@@ -330,6 +523,60 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               </select>
             </div>
           </div>
+
+          {/* Payment Details & Order Status */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-bold text-slate-600 block mb-1">Status Pengerjaan</label>
+              <select
+                value={orderStatus}
+                onChange={e => setOrderStatus(e.target.value as OrderStatus)}
+                className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-200 bg-slate-50"
+              >
+                <option value="PENDING">⏳ Belum Dibuat</option>
+                <option value="IN_PRODUCTION">👨‍🍳 Sedang Dibuat</option>
+                <option value="READY">📦 Siap Antar</option>
+                <option value="COMPLETED">✅ Selesai</option>
+                <option value="CANCELLED">❌ Dibatalkan</option>
+              </select>
+            </div>
+
+            {paymentStatus !== 'UNPAID' ? (
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">Metode Bayar</label>
+                <select
+                  value={paymentMethod}
+                  onChange={e => setPaymentMethod(e.target.value)}
+                  className="w-full text-xs font-semibold p-2.5 rounded-xl border border-slate-200 bg-slate-50"
+                >
+                  {PAYMENT_METHODS.map(m => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div />
+            )}
+          </div>
+
+          {paymentStatus === 'DP' && (
+            <div>
+              <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                Nominal DP Sudah Dibayar (Rp)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={totalPrice}
+                placeholder={`Misal: ${Math.round((isCustomTotal ? totalPrice : calculatedTotal) / 2)}`}
+                value={dpInput}
+                onChange={e => setDpInput(e.target.value)}
+                className="w-full text-xs font-mono font-bold p-2.5 rounded-xl border border-amber-300 bg-amber-50/40"
+              />
+            </div>
+          )}
 
           {/* Notes */}
           <div>
@@ -362,5 +609,27 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
         </div>
       </div>
     </div>
+  );
+};
+
+export const NewOrderModal: React.FC<NewOrderModalProps> = ({
+  isOpen,
+  onClose,
+  onSaveOrder,
+  editOrder,
+  defaultDate,
+  pricelist
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <NewOrderModalContent
+      key={editOrder ? editOrder.id : `new-${defaultDate}`}
+      onClose={onClose}
+      onSaveOrder={onSaveOrder}
+      editOrder={editOrder}
+      defaultDate={defaultDate}
+      pricelist={pricelist}
+    />
   );
 };

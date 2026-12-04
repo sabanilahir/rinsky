@@ -1,23 +1,19 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Printer, 
-  Share2, 
-  Copy, 
-  Check, 
-  CreditCard, 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle,
-  Sparkles
+import {
+  X,
+  Printer,
+  Share2,
+  Copy,
+  Check,
+  CreditCard
 } from 'lucide-react';
 import { Order, PaymentStatus } from '../types/order';
-import { 
-  formatRupiah, 
-  formatDateIndo, 
-  getInvoiceNumber, 
-  generateCustomerReceiptText, 
-  openWhatsApp 
+import {
+  formatRupiah,
+  formatDateIndo,
+  getInvoiceNumber,
+  generateCustomerReceiptText,
+  openWhatsApp
 } from '../utils/whatsapp';
 
 interface InvoiceModalProps {
@@ -25,43 +21,72 @@ interface InvoiceModalProps {
   isOpen: boolean;
   onClose: () => void;
   onUpdatePayment: (
-    orderId: string, 
-    status: PaymentStatus, 
-    paidAmount?: number, 
+    orderId: string,
+    status: PaymentStatus,
+    paidAmount?: number,
     paymentMethod?: string
   ) => void;
 }
 
-export const InvoiceModal: React.FC<InvoiceModalProps> = ({
-  order,
-  isOpen,
-  onClose,
-  onUpdatePayment
-}) => {
-  const [copied, setCopied] = useState(false);
-  const [editingPayment, setEditingPayment] = useState(false);
-  const [status, setStatus] = useState<PaymentStatus>(order?.paymentStatus || 'UNPAID');
-  const [dpAmount, setDpAmount] = useState<number>(order?.paidAmount || 0);
-  const [method, setMethod] = useState<string>(order?.paymentMethod || 'Transfer Bank');
+const PAYMENT_METHODS = ['Transfer Bank', 'Transfer BCA', 'QRIS', 'Tunai'];
 
-  if (!isOpen || !order) return null;
+const InvoiceModalContent: React.FC<{
+  order: Order;
+  onClose: () => void;
+  onUpdatePayment: InvoiceModalProps['onUpdatePayment'];
+}> = ({ order, onClose, onUpdatePayment }) => {
+  const [copied, setCopied] = useState(false);
+  const [dpInput, setDpInput] = useState<string>(
+    order.paidAmount && order.paidAmount > 0 ? String(order.paidAmount) : ''
+  );
+  const [method, setMethod] = useState<string>(order.paymentMethod || 'Transfer Bank');
 
   const invNumber = getInvoiceNumber(order);
-  const remaining = status === 'DP' 
-    ? Math.max(0, order.totalPrice - (dpAmount || 0)) 
-    : status === 'PAID' ? 0 : order.totalPrice;
+  const currentPaid =
+    order.paymentStatus === 'PAID'
+      ? order.totalPrice
+      : order.paymentStatus === 'DP'
+      ? Math.min(order.totalPrice, Math.max(0, order.paidAmount || 0))
+      : 0;
+  const remaining = Math.max(0, order.totalPrice - currentPaid);
 
   const handleSavePaymentStatus = (newStatus: PaymentStatus) => {
-    let finalPaid = 0;
     if (newStatus === 'PAID') {
-      finalPaid = order.totalPrice;
-    } else if (newStatus === 'DP') {
-      finalPaid = dpAmount > 0 ? dpAmount : Math.round(order.totalPrice / 2);
+      onUpdatePayment(order.id, 'PAID', order.totalPrice, method);
+      return;
     }
 
-    onUpdatePayment(order.id, newStatus, finalPaid, method);
-    setStatus(newStatus);
-    setEditingPayment(false);
+    if (newStatus === 'DP') {
+      const parsed = parseInt(dpInput, 10);
+      const fallbackHalf = Math.round(order.totalPrice / 2);
+      const existingPaid = order.paidAmount && order.paidAmount > 0 ? order.paidAmount : 0;
+      const finalDp =
+        !isNaN(parsed) && parsed > 0
+          ? Math.min(parsed, order.totalPrice)
+          : existingPaid > 0
+          ? Math.min(existingPaid, order.totalPrice)
+          : fallbackHalf;
+
+      setDpInput(String(finalDp));
+      onUpdatePayment(order.id, 'DP', finalDp, method);
+      return;
+    }
+
+    onUpdatePayment(order.id, 'UNPAID', 0, undefined);
+  };
+
+  const handleSaveDpDetails = () => {
+    const parsed = parseInt(dpInput, 10);
+    const clamped = isNaN(parsed) ? 0 : Math.min(Math.max(0, parsed), order.totalPrice);
+    setDpInput(String(clamped));
+    onUpdatePayment(order.id, 'DP', clamped, method);
+  };
+
+  const handleMethodChange = (nextMethod: string) => {
+    setMethod(nextMethod);
+    if (order.paymentStatus !== 'UNPAID') {
+      onUpdatePayment(order.id, order.paymentStatus, currentPaid, nextMethod);
+    }
   };
 
   const handlePrint = () => {
@@ -110,6 +135,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </button>
             <button
               onClick={onClose}
+              aria-label="Tutup faktur"
               className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 ml-1"
             >
               <X className="w-5 h-5" />
@@ -206,7 +232,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-800">
                   {order.items.map((it, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/50">
+                    <tr key={it.id || idx} className="hover:bg-slate-50/50">
                       <td className="py-2 px-2.5 font-medium">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span>{it.name}</span>
@@ -249,7 +275,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <>
                 <div className="flex justify-between items-center text-amber-700 font-medium">
                   <span>Sudah Dibayar (DP):</span>
-                  <span className="font-mono">-{formatRupiah(order.paidAmount || 0)}</span>
+                  <span className="font-mono">-{formatRupiah(currentPaid)}</span>
                 </div>
                 <div className="flex justify-between items-center text-rose-700 font-bold border-t border-slate-200 pt-1">
                   <span>Sisa Pelunasan:</span>
@@ -264,6 +290,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 {formatRupiah(order.totalPrice)}
               </span>
             </div>
+
+            {order.paymentStatus !== 'UNPAID' && order.paymentMethod && (
+              <div className="flex justify-between items-center text-[11px] text-slate-600 pt-0.5">
+                <span>Metode Pembayaran:</span>
+                <span className="font-semibold text-slate-800">{order.paymentMethod}</span>
+              </div>
+            )}
 
             {order.notes && (
               <div className="text-[11px] text-slate-500 italic pt-1 border-t border-slate-200">
@@ -294,10 +327,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </button>
 
               <button
-                onClick={() => {
-                  setEditingPayment(true);
-                  handleSavePaymentStatus('DP');
-                }}
+                onClick={() => handleSavePaymentStatus('DP')}
                 className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all active:scale-95 ${
                   order.paymentStatus === 'DP'
                     ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
@@ -319,25 +349,47 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </button>
             </div>
 
-            {/* If DP is selected, show input for DP Amount */}
-            {order.paymentStatus === 'DP' && (
-              <div className="pt-2 border-t border-amber-200/60 flex items-center justify-between gap-2 text-xs">
-                <span className="text-[11px] text-amber-900 font-semibold">Nominal DP (Rp):</span>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    value={dpAmount || (order.paidAmount || 0)}
-                    onChange={e => setDpAmount(Number(e.target.value))}
-                    className="w-24 text-xs font-mono font-bold p-1.5 rounded-lg border border-amber-300 bg-white text-right"
-                  />
-                  <button
-                    onClick={() => onUpdatePayment(order.id, 'DP', dpAmount, method)}
-                    className="bg-amber-600 text-white p-1.5 rounded-lg font-bold text-xs"
-                    title="Simpan DP"
+            {/* Payment Method & DP Amount */}
+            {order.paymentStatus !== 'UNPAID' && (
+              <div className="pt-2 border-t border-amber-200/60 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-amber-900 font-semibold">Metode:</span>
+                  <select
+                    value={method}
+                    onChange={e => handleMethodChange(e.target.value)}
+                    className="text-xs font-semibold p-1.5 rounded-lg border border-amber-300 bg-white text-slate-800"
                   >
-                    Simpan
-                  </button>
+                    {PAYMENT_METHODS.map(m => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+
+                {order.paymentStatus === 'DP' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-amber-900 font-semibold">Nominal DP (Rp):</span>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={0}
+                        max={order.totalPrice}
+                        value={dpInput}
+                        onChange={e => setDpInput(e.target.value)}
+                        placeholder={String(Math.round(order.totalPrice / 2))}
+                        className="w-28 text-xs font-mono font-bold p-1.5 rounded-lg border border-amber-300 bg-white text-right"
+                      />
+                      <button
+                        onClick={handleSaveDpDetails}
+                        className="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1.5 rounded-lg font-bold text-xs active:scale-95"
+                        title="Simpan DP"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -362,5 +414,23 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         </div>
       </div>
     </div>
+  );
+};
+
+export const InvoiceModal: React.FC<InvoiceModalProps> = ({
+  order,
+  isOpen,
+  onClose,
+  onUpdatePayment
+}) => {
+  if (!isOpen || !order) return null;
+
+  return (
+    <InvoiceModalContent
+      key={order.id}
+      order={order}
+      onClose={onClose}
+      onUpdatePayment={onUpdatePayment}
+    />
   );
 };

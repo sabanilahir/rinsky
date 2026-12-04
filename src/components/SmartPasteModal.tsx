@@ -1,17 +1,14 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Sparkles, 
-  Check, 
-  AlertCircle, 
-  ClipboardPaste, 
-  Clock, 
-  MapPin, 
-  DollarSign 
+import {
+  X,
+  Sparkles,
+  Check,
+  AlertCircle,
+  ClipboardPaste
 } from 'lucide-react';
 import { Order, SnackMenuItem } from '../types/order';
 import { parseRawOrdersText } from '../utils/parser';
-import { formatRupiah } from '../utils/whatsapp';
+import { formatDateIndo, formatRupiah } from '../utils/whatsapp';
 
 interface SmartPasteModalProps {
   isOpen: boolean;
@@ -67,6 +64,7 @@ Sosol 20
 
 4.Fani Cipayung residence jam 19= 360k
 Brownis milo 80`);
+    setHasParsed(false);
   };
 
   return (
@@ -85,6 +83,7 @@ Brownis milo 80`);
           </div>
           <button
             onClick={onClose}
+            aria-label="Tutup modal smart paste"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
           >
             <X className="w-5 h-5" />
@@ -140,29 +139,42 @@ Brownis milo 80`);
 
               <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                 {parsedPreview.map((p, idx) => (
-                  <div key={idx} className="bg-amber-50/50 rounded-xl border border-amber-200 p-2.5 text-xs">
+                  <div key={p.id || idx} className="bg-amber-50/50 rounded-xl border border-amber-200 p-2.5 text-xs">
+                    <div className="text-[10px] text-slate-500 mb-0.5 font-medium">
+                      📅 {formatDateIndo(p.orderDate)}
+                    </div>
                     <div className="flex items-center justify-between font-bold text-slate-800 mb-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="bg-amber-500 text-white text-[10px] px-1.5 py-0.2 rounded font-mono">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="bg-amber-500 text-white text-[10px] px-1.5 py-0.2 rounded font-mono shrink-0">
                           {p.deliveryTime}
                         </span>
-                        <span>{p.customerName}</span>
-                        <span className="text-[11px] text-slate-500 font-normal">({p.location})</span>
+                        <span className="truncate">{p.customerName}</span>
+                        <span className="text-[11px] text-slate-500 font-normal truncate">({p.location})</span>
                       </div>
-                      <span className="font-mono text-amber-700">{formatRupiah(p.totalPrice)}</span>
+                      <span className="font-mono text-amber-700 shrink-0">{formatRupiah(p.totalPrice)}</span>
                     </div>
 
                     <div className="text-[11px] text-slate-600 space-y-0.5 pl-1">
                       {p.items.map((it, itIdx) => (
-                        <div key={itIdx} className="flex justify-between">
+                        <div key={it.id || itIdx} className="flex justify-between gap-2">
                           <span>
                             • {it.qty}x {it.name}
                             {it.packageGroup && ` [${it.packageGroup}]`}
                             {it.note && ` (${it.note})`}
+                            {it.pricePerUnit === 0 && (
+                              <span className="ml-1 text-[10px] text-rose-600 font-semibold">
+                                [Belum di pricelist]
+                              </span>
+                            )}
                           </span>
-                          <span className="text-slate-400">{formatRupiah(it.totalPrice)}</span>
+                          <span className="text-slate-400 shrink-0">{formatRupiah(it.totalPrice)}</span>
                         </div>
                       ))}
+                      {p.notes && (
+                        <div className="text-[10px] text-slate-500 italic pt-0.5">
+                          📝 {p.notes}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

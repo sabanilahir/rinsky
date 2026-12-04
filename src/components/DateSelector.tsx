@@ -1,6 +1,11 @@
 import React from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
-import { formatDateIndo } from '../utils/whatsapp';
+import {
+  addDaysToDateStr,
+  formatDateIndo,
+  formatShortDatePill,
+  getTodayDateStr
+} from '../utils/date';
 
 interface DateSelectorProps {
   selectedDate: string;
@@ -13,19 +18,15 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
   onSelectDate,
   availableDates
 }) => {
-  // Common quick dates
-  const quickDates = Array.from(new Set(['2026-11-24', '2026-11-25', ...availableDates])).sort();
+  const todayStr = getTodayDateStr();
+  const quickDates = Array.from(new Set([todayStr, selectedDate, ...availableDates])).sort();
 
   const handlePrevDay = () => {
-    const d = new Date(selectedDate);
-    d.setDate(d.getDate() - 1);
-    onSelectDate(d.toISOString().split('T')[0]);
+    onSelectDate(addDaysToDateStr(selectedDate, -1));
   };
 
   const handleNextDay = () => {
-    const d = new Date(selectedDate);
-    d.setDate(d.getDate() + 1);
-    onSelectDate(d.toISOString().split('T')[0]);
+    onSelectDate(addDaysToDateStr(selectedDate, 1));
   };
 
   return (
@@ -34,6 +35,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
       <div className="flex items-center justify-between mb-2">
         <button
           onClick={handlePrevDay}
+          aria-label="Hari sebelumnya"
           className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 active:scale-95"
         >
           <ChevronLeft className="w-5 h-5" />
@@ -46,6 +48,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
 
         <button
           onClick={handleNextDay}
+          aria-label="Hari berikutnya"
           className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 active:scale-95"
         >
           <ChevronRight className="w-5 h-5" />
@@ -56,15 +59,8 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
         {quickDates.map(d => {
           const isSelected = d === selectedDate;
-          const [year, month, day] = d.split('-');
-          const label = `${day}/${month}`;
-          let dayName = '';
-          try {
-            const dateObj = new Date(parseInt(year, 10), parseInt(month, 10) - 1, parseInt(day, 10));
-            dayName = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][dateObj.getDay()];
-          } catch (e) {
-            dayName = '';
-          }
+          const isToday = d === todayStr;
+          const { dayName, shortDate } = formatShortDatePill(d);
 
           return (
             <button
@@ -76,12 +72,12 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {dayName} {label}
+              {isToday ? `Hari ini ${shortDate}` : `${dayName} ${shortDate}`.trim()}
             </button>
           );
         })}
 
-        <label className="relative flex items-center px-2 py-1 rounded-full bg-slate-100 text-slate-600 text-xs cursor-pointer hover:bg-slate-200">
+        <label className="relative flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs cursor-pointer hover:bg-slate-200 whitespace-nowrap">
           <span>Pilih</span>
           <input
             type="date"

@@ -1,17 +1,14 @@
 import React, { useState } from 'react';
-import { 
-  Tag, 
-  Search, 
-  Plus, 
-  Edit2, 
-  Check, 
-  TrendingUp, 
-  DollarSign, 
-  Clock, 
-  CheckCircle2 
+import {
+  Search,
+  Plus,
+  Edit2,
+  Check,
+  TrendingUp
 } from 'lucide-react';
 import { SnackMenuItem, SnackCategory, Order } from '../types/order';
 import { formatRupiah, formatDateIndo } from '../utils/whatsapp';
+import { generateUniqueId } from '../utils/date';
 
 interface MenuPriceViewProps {
   pricelist: SnackMenuItem[];
@@ -38,15 +35,20 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
   const [newPrice, setNewPrice] = useState<number>(4000);
   const [newAliases, setNewAliases] = useState('');
 
-  // Daily Omset Calculations
-  const dayOrders = orders.filter(o => o.orderDate === selectedDate);
+  // Daily Omset Calculations (exclude cancelled orders)
+  const activeOrders = orders.filter(o => o.orderStatus !== 'CANCELLED');
+  const dayOrders = activeOrders.filter(o => o.orderDate === selectedDate);
   const totalDayOmset = dayOrders.reduce((acc, o) => acc + o.totalPrice, 0);
-  const totalPaid = dayOrders
-    .filter(o => o.paymentStatus === 'PAID')
-    .reduce((acc, o) => acc + o.totalPrice, 0);
-  const totalUnpaid = totalDayOmset - totalPaid;
+  const totalCollected = dayOrders.reduce((acc, o) => {
+    if (o.paymentStatus === 'PAID') return acc + o.totalPrice;
+    if (o.paymentStatus === 'DP') {
+      return acc + Math.min(o.totalPrice, Math.max(0, o.paidAmount || 0));
+    }
+    return acc;
+  }, 0);
+  const totalUnpaid = Math.max(0, totalDayOmset - totalCollected);
 
-  const allOrdersOmset = orders.reduce((acc, o) => acc + o.totalPrice, 0);
+  const allOrdersOmset = activeOrders.reduce((acc, o) => acc + o.totalPrice, 0);
 
   const startEditPrice = (item: SnackMenuItem) => {
     setEditingId(item.id);
@@ -54,7 +56,8 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
   };
 
   const saveEditPrice = (itemId: string) => {
-    const updated = pricelist.map(it => (it.id === itemId ? { ...it, price: editPrice } : it));
+    const safePrice = Math.max(0, Number.isFinite(editPrice) ? editPrice : 0);
+    const updated = pricelist.map(it => (it.id === itemId ? { ...it, price: safePrice } : it));
     onUpdatePricelist(updated);
     setEditingId(null);
   };
@@ -70,10 +73,10 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
     }
 
     const newItem: SnackMenuItem = {
-      id: `snack-custom-${Date.now()}`,
+      id: generateUniqueId('snack-custom'),
       name: newName.trim(),
       category: newCat,
-      price: newPrice,
+      price: Math.max(0, Number.isFinite(newPrice) ? newPrice : 0),
       aliases: aliasesList
     };
 
@@ -116,11 +119,11 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
 
         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-700/60 text-xs">
           <div className="bg-slate-800/80 p-2 rounded-xl">
-            <span className="text-emerald-400 block text-[10px] uppercase font-bold">Uang Masuk (Lunas)</span>
-            <span className="font-mono font-bold text-white text-sm">{formatRupiah(totalPaid)}</span>
+            <span className="text-emerald-400 block text-[10px] uppercase font-bold">Uang Masuk (Lunas + DP)</span>
+            <span className="font-mono font-bold text-white text-sm">{formatRupiah(totalCollected)}</span>
           </div>
           <div className="bg-slate-800/80 p-2 rounded-xl">
-            <span className="text-rose-400 block text-[10px] uppercase font-bold">Piutang (Belum Bayar)</span>
+            <span className="text-rose-400 block text-[10px] uppercase font-bold">Piutang (Sisa Tagihan)</span>
             <span className="font-mono font-bold text-white text-sm">{formatRupiah(totalUnpaid)}</span>
           </div>
         </div>
@@ -163,7 +166,8 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
             { id: 'all', label: 'Semua' },
             { id: 'asin', label: 'Snack Asin' },
             { id: 'manis', label: 'Snack Manis' },
-            { id: 'tradisional', label: 'Tradisional' }
+            { id: 'tradisional', label: 'Tradisional' },
+            { id: 'lainnya', label: 'Lainnya' }
           ].map(c => (
             <button
               key={c.id}
@@ -208,12 +212,14 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
+                    min={0}
                     value={editPrice}
                     onChange={e => setEditPrice(Number(e.target.value))}
                     className="w-20 text-xs font-mono font-bold p-1 rounded border border-amber-500 text-right"
                   />
                   <button
                     onClick={() => saveEditPrice(item.id)}
+                    aria-label="Simpan harga"
                     className="p-1 bg-emerald-600 text-white rounded hover:bg-emerald-700"
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -271,6 +277,7 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">Harga (Rp)</label>
                 <input
                   type="number"
+                  min={0}
                   value={newPrice}
                   onChange={e => setNewPrice(Number(e.target.value))}
                   className="w-full text-xs p-2 rounded-xl border border-slate-200 bg-slate-50 font-mono font-bold"

@@ -1,11 +1,22 @@
 import { INITIAL_PRICELIST } from './data/initialPricelist';
 import { matchSnackItem } from './utils/matcher';
-import { parseRawOrdersText } from './utils/parser';
+import { parseRawOrdersText, parsePriceText } from './utils/parser';
+import { addDaysToDateStr, formatDateIndo } from './utils/date';
 import { generateKitchenSummaryText, generateDeliveryScheduleText } from './utils/whatsapp';
 
 console.log('====================================================');
 console.log('🧪 TESTING RINSKY ORDER APP LOGIC & SMART PARSER');
 console.log('====================================================\n');
+
+let hasFailure = false;
+const assert = (cond: boolean, okMsg: string, failMsg: string) => {
+  if (cond) {
+    console.log(`  ✅ ${okMsg}`);
+  } else {
+    console.error(`  ❌ ${failMsg}`);
+    hasFailure = true;
+  }
+};
 
 // 1. Test Alias Matching
 console.log('1. Testing Alias Matcher:');
@@ -18,19 +29,24 @@ const testCases = [
   { raw: 'Ketan serundeng', expected: 'Ketan srundeng' },
   { raw: 'Martabak mix', expected: 'Martabak manis' },
   { raw: 'Talam', expected: 'Kue talam' },
-  { raw: 'Lemper', expected: 'Lemper ayam' }
+  { raw: 'Lemper', expected: 'Lemper ayam' },
+  { raw: 'Arem2', expected: 'Arem Arem' },
+  { raw: 'Risol', expected: 'Risol Ragout' },
+  { raw: 'Risol beef', expected: 'Risol Beef Mayo' },
+  { raw: 'Kue Lumpur', expected: null }
 ];
 
-let aliasPass = true;
 for (const tc of testCases) {
   const { item, detectedNote } = matchSnackItem(tc.raw, INITIAL_PRICELIST);
-  const matchedName = item ? item.name : 'NONE';
-  const ok = matchedName === tc.expected;
-  if (!ok) aliasPass = false;
-  console.log(`  ${ok ? '✅' : '❌'} "${tc.raw}" -> "${matchedName}" (Note: ${detectedNote || '-'})`);
+  const matchedName = item ? item.name : null;
+  assert(
+    matchedName === tc.expected,
+    `"${tc.raw}" -> "${matchedName}" (Note: ${detectedNote || '-'})`,
+    `"${tc.raw}" expected "${tc.expected}", got "${matchedName}"`
+  );
 }
 
-// 2. Test Smart Paste with the User's exact prompt text
+// 2. Test Smart Paste with original 24 & 25 Nov data
 console.log('\n2. Testing Smart Paste Parser with 24 & 25 Nov Data:');
 const rawInput = `Selasa, 24 November
 1.Diaz Al Amanah jam 6= 20k
@@ -67,26 +83,8 @@ Talam 5
 3.Yoland CGV jam 6.30=40k
 Mercon 10`;
 
-const parsed = parseRawOrdersText(rawInput, INITIAL_PRICELIST);
-console.log(`  Total Pesanan Terdeteksi: ${parsed.length} pesanan`);
-
-let parserPass = true;
-parsed.forEach((ord, i) => {
-  console.log(`  📦 [${i + 1}] ${ord.orderDate} Jam ${ord.deliveryTime} | ${ord.customerName} (${ord.location}) | Total: Rp ${ord.totalPrice.toLocaleString()}`);
-  ord.items.forEach(it => {
-    let extra = '';
-    if (it.packageGroup) extra += ` [${it.packageGroup}]`;
-    if (it.note) extra += ` (${it.note})`;
-    console.log(`      • ${it.qty}x ${it.name} @Rp ${it.pricePerUnit.toLocaleString()} = Rp ${it.totalPrice.toLocaleString()}${extra}`);
-  });
-});
-
-if (parsed.length !== 7) {
-  console.error(`  ❌ Expected 7 orders, got ${parsed.length}`);
-  parserPass = false;
-} else {
-  console.log(`  ✅ Berhasil mengekstrak 7 pesanan sesuai data user!`);
-}
+const parsed = parseRawOrdersText(rawInput, INITIAL_PRICELIST, '2026-11-24');
+assert(parsed.length === 7, `Berhasil mengekstrak 7 pesanan`, `Expected 7 orders, got ${parsed.length}`);
 
 // 3. Test Kitchen Summary Calculation for 24 Nov
 console.log('\n3. Testing Kitchen Aggregation for Selasa, 24 Nov:');
@@ -98,12 +96,11 @@ nov24Orders.forEach(o => {
   });
 });
 
-console.log('  Rekap Dapur 24 Nov:', itemCounts24);
-if (itemCounts24['Pastel'] === 50) {
-  console.log('  ✅ Pastel 24 Nov PAS 50 pcs (5 + 25 + 20)');
-} else {
-  console.error(`  ❌ Pastel 24 Nov mismatch: expected 50, got ${itemCounts24['Pastel']}`);
-}
+assert(
+  itemCounts24['Pastel'] === 50,
+  'Pastel 24 Nov PAS 50 pcs (5 + 25 + 20)',
+  `Pastel 24 Nov mismatch: expected 50, got ${itemCounts24['Pastel']}`
+);
 
 // 4. Test Kitchen Summary Calculation for 25 Nov (includes nampan + dus)
 console.log('\n4. Testing Kitchen Aggregation for Rabu, 25 Nov:');
@@ -115,28 +112,68 @@ nov25Orders.forEach(o => {
   });
 });
 
-console.log('  Rekap Dapur 25 Nov:', itemCounts25);
-// Ketan serundeng should be: 15 (nampan Kiran) + 20 (Rully) + 5 (Rully dus) = 40
-if (itemCounts25['Ketan srundeng'] === 40) {
-  console.log('  ✅ Ketan srundeng 25 Nov PAS 40 pcs (15 nampan + 20 satuan + 5 dus)');
-} else {
-  console.error(`  ❌ Ketan srundeng mismatch: expected 40, got ${itemCounts25['Ketan srundeng']}`);
+assert(
+  itemCounts25['Ketan srundeng'] === 40,
+  'Ketan srundeng 25 Nov PAS 40 pcs (15 nampan + 20 satuan + 5 dus)',
+  `Ketan srundeng mismatch: expected 40, got ${itemCounts25['Ketan srundeng']}`
+);
+assert(
+  itemCounts25['Risol Ragout'] === 25,
+  'Risol Ragout 25 Nov PAS 25 pcs (20 satuan + 5 dus)',
+  `Risol Ragout mismatch: expected 25, got ${itemCounts25['Risol Ragout']}`
+);
+assert(
+  itemCounts25['Kue talam'] === 25,
+  'Kue talam 25 Nov PAS 25 pcs (20 satuan + 5 dus)',
+  `Kue talam mismatch: expected 25, got ${itemCounts25['Kue talam']}`
+);
+
+// 5. Test New Extended Formats & Date Helpers
+console.log('\n5. Testing Extended Formats, Price Parser, WhatsApp & Date Helpers:');
+assert(parsePriceText('20rb') === 20000, 'parsePriceText("20rb") === 20000', 'parsePriceText("20rb") failed');
+assert(parsePriceText('1,5k') === 1500, 'parsePriceText("1,5k") === 1500', 'parsePriceText("1,5k") failed');
+assert(parsePriceText('Rp 160.000') === 160000, 'parsePriceText("Rp 160.000") === 160000', 'parsePriceText("Rp 160.000") failed');
+
+assert(addDaysToDateStr('2026-11-24', 1) === '2026-11-25', 'addDaysToDateStr(+1) works cleanly', 'addDaysToDateStr(+1) failed');
+assert(addDaysToDateStr('2026-11-24', -1) === '2026-11-23', 'addDaysToDateStr(-1) works cleanly', 'addDaysToDateStr(-1) failed');
+assert(formatDateIndo('2026-11-24') === 'Selasa, 24 November 2026', 'formatDateIndo("2026-11-24") correct', 'formatDateIndo failed');
+
+const extendedInput = `05/12/2026
+1. Bu Sari - Cipayung 06.30 wib = Rp 150.000
+Arem2 10
+5xPastel
+Kue Lumpur 5
+DP 50k
+Catatan: cabe dipisah jam 06.30`;
+
+const extParsed = parseRawOrdersText(extendedInput, INITIAL_PRICELIST);
+assert(extParsed.length === 1, 'Extended format extracted 1 order', `Expected 1 order, got ${extParsed.length}`);
+if (extParsed[0]) {
+  const ord = extParsed[0];
+  assert(ord.orderDate === '2026-12-05', `Parsed numeric date ${ord.orderDate}`, `Wrong date ${ord.orderDate}`);
+  assert(ord.customerName === 'Bu Sari', `Parsed name "${ord.customerName}"`, `Wrong name "${ord.customerName}"`);
+  assert(ord.location === 'Cipayung', `Parsed location "${ord.location}"`, `Wrong location "${ord.location}"`);
+  assert(ord.deliveryTime === '06:30', `Parsed time ${ord.deliveryTime}`, `Wrong time ${ord.deliveryTime}`);
+  assert(ord.paymentStatus === 'DP' && ord.paidAmount === 50000, 'Parsed DP 50k', `Wrong DP ${ord.paymentStatus}/${ord.paidAmount}`);
+  assert(ord.notes === 'cabe dipisah jam 06.30', `Parsed notes "${ord.notes}"`, `Wrong notes "${ord.notes}"`);
+  assert(ord.items.length === 3, `Parsed 3 items`, `Expected 3 items, got ${ord.items.length}`);
+  assert(ord.items[0]?.name === 'Arem Arem' && ord.items[0]?.qty === 10, 'Arem2 10 -> Arem Arem 10x', 'Arem2 10 failed');
+  assert(ord.items[1]?.name === 'Pastel' && ord.items[1]?.qty === 5, '5xPastel -> Pastel 5x', '5xPastel failed');
+  assert(ord.items[2]?.name === 'Kue Lumpur' && ord.items[2]?.pricePerUnit === 0, 'Unmatched Kue Lumpur has price 0', 'Unmatched price check failed');
 }
 
-// Risol should be: 20 (Rully) + 5 (Rully dus) = 25
-if (itemCounts25['Risol Ragout'] === 25) {
-  console.log('  ✅ Risol Ragout 25 Nov PAS 25 pcs (20 satuan + 5 dus)');
-} else {
-  console.error(`  ❌ Risol Ragout mismatch: expected 25, got ${itemCounts25['Risol Ragout']}`);
-}
-
-// Talam should be: 20 (Rully) + 5 (Rully dus) = 25
-if (itemCounts25['Kue talam'] === 25) {
-  console.log('  ✅ Kue talam 25 Nov PAS 25 pcs (20 satuan + 5 dus)');
-} else {
-  console.error(`  ❌ Kue talam mismatch: expected 25, got ${itemCounts25['Kue talam']}`);
-}
+const kitchenSummary = generateKitchenSummaryText('2026-11-24', []);
+const deliveryText = generateDeliveryScheduleText('2026-11-24', [
+  ...nov24Orders,
+  { ...nov24Orders[0], id: 'cancelled-1', customerName: 'BatalTest', orderStatus: 'CANCELLED' }
+]);
+assert(kitchenSummary.includes('Selasa, 24 November 2026'), 'Kitchen summary header valid', 'Kitchen summary header failed');
+assert(!deliveryText.includes('BatalTest'), 'Cancelled orders excluded from delivery WA text', 'Cancelled order leaked into delivery text');
 
 console.log('\n====================================================');
-console.log('🎉 ALL LOGICAL VERIFICATIONS COMPLETED SUCCESSFULLY!');
-console.log('====================================================');
+if (hasFailure) {
+  throw new Error('❌ SOME VERIFICATIONS FAILED!');
+} else {
+  console.log('🎉 ALL LOGICAL VERIFICATIONS COMPLETED SUCCESSFULLY!');
+  console.log('====================================================');
+}

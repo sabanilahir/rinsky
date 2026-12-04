@@ -1,20 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  ChefHat, 
-  CheckCircle2, 
-  Circle, 
-  Share2, 
-  Copy, 
-  Check, 
-  Truck,
-  Sparkles 
+import React, { useState } from 'react';
+import {
+  ChefHat,
+  CheckCircle2,
+  Circle,
+  Share2,
+  Copy,
+  Check,
+  Truck
 } from 'lucide-react';
 import { Order, KitchenItemBreakdown } from '../types/order';
-import { 
-  formatDateIndo, 
-  generateKitchenSummaryText, 
-  generateDeliveryScheduleText, 
-  openWhatsApp 
+import {
+  formatDateIndo,
+  generateKitchenSummaryText,
+  generateDeliveryScheduleText,
+  openWhatsApp
 } from '../utils/whatsapp';
 import { getStoredKitchenChecks, saveStoredKitchenChecks } from '../utils/storage';
 
@@ -24,18 +23,19 @@ interface KitchenViewProps {
 }
 
 export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }) => {
-  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [checks, setChecks] = useState<Record<string, boolean>>(() =>
+    getStoredKitchenChecks(selectedDate)
+  );
   const [copiedKitchen, setCopiedKitchen] = useState(false);
   const [copiedDelivery, setCopiedDelivery] = useState(false);
 
-  useEffect(() => {
-    setChecks(getStoredKitchenChecks(selectedDate));
-  }, [selectedDate]);
+  // Exclude cancelled orders from production and delivery
+  const activeOrders = orders.filter(ord => ord.orderStatus !== 'CANCELLED');
 
-  // Aggregate orders into KitchenItemBreakdown
+  // Aggregate active orders into KitchenItemBreakdown
   const itemMap: Record<string, KitchenItemBreakdown> = {};
 
-  orders.forEach(ord => {
+  activeOrders.forEach(ord => {
     ord.items.forEach(it => {
       const key = it.name;
       if (!itemMap[key]) {
@@ -85,12 +85,12 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
   };
 
   const handleShareDeliveryWA = () => {
-    const text = generateDeliveryScheduleText(selectedDate, orders);
+    const text = generateDeliveryScheduleText(selectedDate, activeOrders);
     openWhatsApp(text);
   };
 
   const handleCopyDelivery = () => {
-    const text = generateDeliveryScheduleText(selectedDate, orders);
+    const text = generateDeliveryScheduleText(selectedDate, activeOrders);
     navigator.clipboard.writeText(text);
     setCopiedDelivery(true);
     setTimeout(() => setCopiedDelivery(false), 2000);
@@ -123,7 +123,7 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
             <span>{completedCount} dari {breakdowns.length} jenis selesai</span>
           </div>
           <div className="w-full bg-white/30 h-2 rounded-full overflow-hidden">
-            <div 
+            <div
               className="bg-white h-full transition-all duration-300 rounded-full"
               style={{ width: `${breakdowns.length > 0 ? (completedCount / breakdowns.length) * 100 : 0}%` }}
             />
@@ -135,7 +135,8 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
       <div className="grid grid-cols-2 gap-2">
         <button
           onClick={handleShareKitchenWA}
-          className="flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white p-2.5 rounded-xl text-xs font-bold shadow-xs transition-all"
+          disabled={breakdowns.length === 0}
+          className="flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 active:scale-95 text-white p-2.5 rounded-xl text-xs font-bold shadow-xs transition-all"
         >
           <Share2 className="w-4 h-4" />
           <span>Kirim Rekap ke WA Dapur</span>
@@ -143,7 +144,8 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
 
         <button
           onClick={handleShareDeliveryWA}
-          className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white p-2.5 rounded-xl text-xs font-bold shadow-xs transition-all"
+          disabled={activeOrders.length === 0}
+          className="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 active:scale-95 text-white p-2.5 rounded-xl text-xs font-bold shadow-xs transition-all"
         >
           <Truck className="w-4 h-4" />
           <span>Kirim Jadwal ke Kurir</span>
@@ -154,7 +156,8 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
       <div className="flex items-center justify-end gap-2 text-xs text-slate-500">
         <button
           onClick={handleCopyKitchen}
-          className="flex items-center gap-1 hover:text-slate-800"
+          disabled={breakdowns.length === 0}
+          className="flex items-center gap-1 hover:text-slate-800 disabled:opacity-40"
         >
           {copiedKitchen ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
           <span>{copiedKitchen ? 'Tersalin' : 'Salin Rekap'}</span>
@@ -162,7 +165,8 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
         <span>•</span>
         <button
           onClick={handleCopyDelivery}
-          className="flex items-center gap-1 hover:text-slate-800"
+          disabled={activeOrders.length === 0}
+          className="flex items-center gap-1 hover:text-slate-800 disabled:opacity-40"
         >
           {copiedDelivery ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
           <span>{copiedDelivery ? 'Tersalin' : 'Salin Jadwal Kurir'}</span>
@@ -173,20 +177,20 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
       {breakdowns.length === 0 ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-400">
           <ChefHat className="w-10 h-10 mx-auto mb-2 opacity-40 text-slate-400" />
-          <p className="text-sm font-semibold text-slate-600">Belum ada pesanan pada tanggal ini</p>
-          <p className="text-xs text-slate-400 mt-1">Gunakan Smart Paste atau klik tombol Tambah di atas</p>
+          <p className="text-sm font-semibold text-slate-600">Belum ada pesanan aktif pada tanggal ini</p>
+          <p className="text-xs text-slate-400 mt-1">Gunakan Smart Paste atau klik tombol Baru di atas</p>
         </div>
       ) : (
         <div className="space-y-2.5">
-          {breakdowns.map((item, idx) => {
+          {breakdowns.map((item) => {
             const isDone = !!checks[item.name];
 
             return (
               <div
-                key={idx}
+                key={item.name}
                 className={`bg-white rounded-2xl border transition-all ${
-                  isDone 
-                    ? 'border-emerald-200 bg-emerald-50/30 opacity-75' 
+                  isDone
+                    ? 'border-emerald-200 bg-emerald-50/30 opacity-75'
                     : 'border-slate-200 hover:border-amber-300 shadow-xs'
                 } p-3.5`}
               >
@@ -222,8 +226,8 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
                 {/* Sub breakdown of orders */}
                 <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1">
                   {item.orders.map((ord, oIdx) => (
-                    <div key={oIdx} className="flex items-center justify-between text-xs text-slate-600">
-                      <span className="flex items-center gap-1.5">
+                    <div key={`${ord.orderId}-${oIdx}`} className="flex items-center justify-between text-xs text-slate-600">
+                      <span className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-semibold text-amber-600 font-mono">Jam {ord.time}</span>
                         <span>- {ord.customerName}</span>
                         {ord.packageGroup && (
@@ -237,7 +241,7 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
                           </span>
                         )}
                       </span>
-                      <span className="font-bold text-slate-800 font-mono">{ord.qty} pcs</span>
+                      <span className="font-bold text-slate-800 font-mono shrink-0">{ord.qty} pcs</span>
                     </div>
                   ))}
                 </div>

@@ -1,29 +1,15 @@
 import { Order, KitchenItemBreakdown } from '../types/order';
+import { formatDateIndo, getTodayDateStr } from './date';
+
+export { formatDateIndo };
 
 export function formatRupiah(amount: number): string {
   return 'Rp ' + (amount || 0).toLocaleString('id-ID');
 }
 
-export function formatDateIndo(dateStr: string): string {
-  try {
-    const [y, m, d] = dateStr.split('-');
-    const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-    ];
-    const monthName = months[parseInt(m, 10) - 1] || m;
-    const dateObj = new Date(parseInt(y, 10), parseInt(m, 10) - 1, parseInt(d, 10));
-    const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-    const dayName = days[dateObj.getDay()];
-    return `${dayName}, ${parseInt(d, 10)} ${monthName} ${y}`;
-  } catch (e) {
-    return dateStr;
-  }
-}
-
 export function getInvoiceNumber(order: Order): string {
   if (order.invoiceNumber) return order.invoiceNumber;
-  const cleanDate = (order.orderDate || '2026-11-24').replace(/-/g, '').slice(2);
+  const cleanDate = (order.orderDate || getTodayDateStr()).replace(/-/g, '').slice(2);
   const suffix = (order.id || '001').replace(/[^a-zA-Z0-9]/g, '').slice(-3).toUpperCase() || '001';
   return `INV/${cleanDate}/RSK-${suffix}`;
 }
@@ -64,7 +50,9 @@ export function generateDeliveryScheduleText(
   orders: Order[]
 ): string {
   const formattedDate = formatDateIndo(dateStr);
-  const sorted = [...orders].sort((a, b) => a.deliveryTime.localeCompare(b.deliveryTime));
+  const sorted = [...orders]
+    .filter(ord => ord.orderStatus !== 'CANCELLED')
+    .sort((a, b) => a.deliveryTime.localeCompare(b.deliveryTime));
 
   let text = `*🛵 JADWAL PENGIRIMAN @rinsky_id*\n`;
   text += `📅 *${formattedDate}*\n`;
@@ -111,6 +99,7 @@ export function generateCustomerReceiptText(order: Order): string {
     const remaining = Math.max(0, order.totalPrice - dp);
     payBadge = '🟡 UANG MUKA (DP)';
     payDetail = `Sudah Dibayar (DP): ${formatRupiah(dp)}\nSisa Tagihan Pelunasan: *${formatRupiah(remaining)}*\n`;
+    if (order.paymentMethod) payDetail += `Metode Pembayaran: ${order.paymentMethod}\n`;
   } else {
     payDetail = `Mohon konfirmasi jika sudah melakukan pembayaran ya Kak.\n`;
   }

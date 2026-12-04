@@ -7,7 +7,7 @@ export const INITIAL_PRICELIST: SnackMenuItem[] = [
     name: 'Risol Ragout',
     category: 'asin',
     price: 4000,
-    aliases: ['ragout', 'risol ragout', 'risol rogout', 'rogout', 'risol rogut']
+    aliases: ['ragout', 'risol ragout', 'risol rogout', 'rogout', 'risol rogut', 'risol']
   },
   {
     id: 'snack-asin-2',
@@ -49,7 +49,7 @@ export const INITIAL_PRICELIST: SnackMenuItem[] = [
     name: 'Risol Beef Mayo',
     category: 'asin',
     price: 5000,
-    aliases: ['risol beef mayo', 'beef mayo', 'mayo', 'risol mayo']
+    aliases: ['risol beef mayo', 'beef mayo', 'risol beef', 'mayo', 'risol mayo']
   },
 
   // Snack Manis

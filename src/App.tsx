@@ -1,16 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Order, 
-  SnackMenuItem, 
-  OrderStatus, 
-  PaymentStatus 
+import React, { useState } from 'react';
+import {
+  Order,
+  SnackMenuItem,
+  OrderStatus,
+  PaymentStatus
 } from './types/order';
-import { 
-  getStoredOrders, 
-  saveStoredOrders, 
-  getStoredPricelist, 
-  saveStoredPricelist, 
-  resetAllData 
+import {
+  getStoredOrders,
+  saveStoredOrders,
+  getStoredPricelist,
+  saveStoredPricelist,
+  resetAllData
 } from './utils/storage';
 import { Navbar } from './components/Navbar';
 import { DateSelector } from './components/DateSelector';
@@ -22,11 +22,25 @@ import { MenuPriceView } from './components/MenuPriceView';
 import { InvoiceModal } from './components/InvoiceModal';
 import { CalendarClock, Plus, Sparkles, ChefHat } from 'lucide-react';
 import { formatDateIndo } from './utils/whatsapp';
+import { getTodayDateStr } from './utils/date';
+
+function getInitialSelectedDate(ordersList: Order[]): string {
+  const today = getTodayDateStr();
+  if (ordersList.some(o => o.orderDate === today)) return today;
+  if (ordersList.length > 0) {
+    const sortedDates = Array.from(new Set(ordersList.map(o => o.orderDate))).sort();
+    const upcoming = sortedDates.find(d => d >= today);
+    return upcoming || sortedDates[0];
+  }
+  return today;
+}
 
 export const App: React.FC = () => {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [pricelist, setPricelist] = useState<SnackMenuItem[]>([]);
-  const [selectedDate, setSelectedDate] = useState<string>('2026-11-24');
+  const [orders, setOrders] = useState<Order[]>(() => getStoredOrders());
+  const [pricelist, setPricelist] = useState<SnackMenuItem[]>(() => getStoredPricelist());
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    getInitialSelectedDate(getStoredOrders())
+  );
   const [activeTab, setActiveTab] = useState<'orders' | 'kitchen' | 'paste' | 'menu'>('orders');
 
   // Modals
@@ -34,12 +48,6 @@ export const App: React.FC = () => {
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [isSmartPasteOpen, setIsSmartPasteOpen] = useState(false);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
-
-  // Initialize data from localStorage or fallback
-  useEffect(() => {
-    setOrders(getStoredOrders());
-    setPricelist(getStoredPricelist());
-  }, []);
 
   // Update storage whenever orders change
   const handleUpdateOrders = (newOrders: Order[]) => {
@@ -62,6 +70,9 @@ export const App: React.FC = () => {
       updated = [order, ...orders];
     }
     handleUpdateOrders(updated);
+    if (invoiceOrder?.id === order.id) {
+      setInvoiceOrder(order);
+    }
     setSelectedDate(order.orderDate);
   };
 
@@ -78,6 +89,9 @@ export const App: React.FC = () => {
   const handleUpdateStatus = (orderId: string, status: OrderStatus) => {
     const updated = orders.map(o => (o.id === orderId ? { ...o, orderStatus: status } : o));
     handleUpdateOrders(updated);
+    if (invoiceOrder?.id === orderId) {
+      setInvoiceOrder(updated.find(o => o.id === orderId) || null);
+    }
   };
 
   const handleUpdatePayment = (orderId: string, payment: PaymentStatus) => {
@@ -86,8 +100,14 @@ export const App: React.FC = () => {
         return {
           ...o,
           paymentStatus: payment,
-          paidAmount: payment === 'PAID' ? o.totalPrice : payment === 'UNPAID' ? 0 : o.paidAmount,
-          paidAt: payment === 'PAID' ? new Date().toISOString() : undefined
+          paidAmount:
+            payment === 'PAID'
+              ? o.totalPrice
+              : payment === 'UNPAID'
+              ? 0
+              : Math.min(o.totalPrice, Math.max(0, o.paidAmount || 0)),
+          paymentMethod: payment === 'UNPAID' ? undefined : o.paymentMethod,
+          paidAt: payment === 'PAID' ? o.paidAt || new Date().toISOString() : undefined
         };
       }
       return o;
@@ -109,9 +129,14 @@ export const App: React.FC = () => {
         return {
           ...o,
           paymentStatus: status,
-          paidAmount: status === 'PAID' ? o.totalPrice : status === 'UNPAID' ? 0 : paidAmount,
-          paymentMethod,
-          paidAt: status === 'PAID' ? new Date().toISOString() : undefined
+          paidAmount:
+            status === 'PAID'
+              ? o.totalPrice
+              : status === 'UNPAID'
+              ? 0
+              : Math.min(o.totalPrice, Math.max(0, paidAmount || 0)),
+          paymentMethod: status === 'UNPAID' ? undefined : paymentMethod,
+          paidAt: status === 'PAID' ? o.paidAt || new Date().toISOString() : undefined
         };
       }
       return o;
@@ -136,15 +161,23 @@ export const App: React.FC = () => {
       resetAllData();
       setOrders(getStoredOrders());
       setPricelist(getStoredPricelist());
+      setInvoiceOrder(null);
       setSelectedDate('2026-11-24');
     }
   };
 
-  // Filter orders for the selected date, sorted by delivery time
+  // Filter orders for the selected date, sorted by active first then delivery time
   const dayOrders = orders
     .filter(o => o.orderDate === selectedDate)
-    .sort((a, b) => a.deliveryTime.localeCompare(b.deliveryTime));
+    .sort((a, b) => {
+      const aCancelled = a.orderStatus === 'CANCELLED' ? 1 : 0;
+      const bCancelled = b.orderStatus === 'CANCELLED' ? 1 : 0;
+      if (aCancelled !== bCancelled) return aCancelled - bCancelled;
+      return a.deliveryTime.localeCompare(b.deliveryTime);
+    });
 
+  const activeDayOrders = dayOrders.filter(o => o.orderStatus !== 'CANCELLED');
+  const cancelledDayCount = dayOrders.length - activeDayOrders.length;
   const availableDates = Array.from(new Set(orders.map(o => o.orderDate)));
 
   return (
@@ -161,7 +194,7 @@ export const App: React.FC = () => {
           }}
           onOpenSmartPaste={() => setIsSmartPasteOpen(true)}
           onResetData={handleResetData}
-          ordersCount={dayOrders.length}
+          ordersCount={activeDayOrders.length}
         />
 
         {/* Date Selector bar (visible on 'orders' and 'kitchen' tabs) */}
@@ -182,7 +215,9 @@ export const App: React.FC = () => {
                 <div>
                   <h2 className="font-bold text-slate-900 text-sm">Jadwal Pengiriman</h2>
                   <p className="text-[11px] text-slate-500">
-                    {dayOrders.length} pesanan pada {formatDateIndo(selectedDate)}
+                    {activeDayOrders.length} pesanan aktif
+                    {cancelledDayCount > 0 ? ` (${cancelledDayCount} dibatalkan)` : ''} pada{' '}
+                    {formatDateIndo(selectedDate)}
                   </p>
                 </div>
 
@@ -231,11 +266,11 @@ export const App: React.FC = () => {
                       onUpdateStatus={handleUpdateStatus}
                       onUpdatePayment={handleUpdatePayment}
                       onDelete={handleDeleteOrder}
-                      onEdit={order => {
-                        setEditingOrder(order);
+                      onEdit={ord => {
+                        setEditingOrder(ord);
                         setIsNewOrderOpen(true);
                       }}
-                      onOpenInvoice={order => setInvoiceOrder(order)}
+                      onOpenInvoice={ord => setInvoiceOrder(ord)}
                     />
                   ))}
                 </div>
@@ -245,7 +280,7 @@ export const App: React.FC = () => {
 
           {/* TAB 2: KITCHEN SUMMARY */}
           {activeTab === 'kitchen' && (
-            <KitchenView selectedDate={selectedDate} orders={dayOrders} />
+            <KitchenView key={selectedDate} selectedDate={selectedDate} orders={activeDayOrders} />
           )}
 
           {/* TAB 3: SMART PASTE TAB */}

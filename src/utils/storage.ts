@@ -54,7 +54,7 @@ export function getStoredKitchenChecks(date: string): Record<string, boolean> {
   try {
     const raw = localStorage.getItem(`${KITCHEN_CHECKS_KEY}_${date}`);
     return raw ? JSON.parse(raw) : {};
-  } catch (err) {
+  } catch {
     return {};
   }
 }
