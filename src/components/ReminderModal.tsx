@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { Bell, BellRing, Clock, Smartphone, X, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Bell, BellRing, Clock, Smartphone, X, CheckCircle2, AlertCircle, VolumeX } from 'lucide-react';
 import { Order } from '../types/order';
 import {
+  ActiveAlarmState,
   ReminderSettings,
   getUpcomingReminders,
   requestReminderPermission,
   sendTestReminder,
-  openExactAlarmSettings
+  openExactAlarmSettings,
+  subscribeAlarmState,
+  stopReminderAlarm
 } from '../utils/notifications';
 import { formatDateIndo } from '../utils/whatsapp';
 
@@ -29,6 +32,11 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [needsExactAlarm, setNeedsExactAlarm] = useState(false);
+  const [alarmState, setAlarmState] = useState<ActiveAlarmState>({ active: false, label: '' });
+
+  useEffect(() => {
+    return subscribeAlarmState(setAlarmState);
+  }, []);
 
   if (!isOpen) return null;
 
@@ -142,8 +150,8 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
               </span>
               <span className="text-[11px] opacity-90">
                 {isNative
-                  ? 'Jadwal pengingat tersimpan langsung di sistem alarm Android dan tetap berbunyi meski aplikasi ditutup.'
-                  : 'Di browser/PWA, pengingat memutar suara chime & notifikasi saat aplikasi terbuka. Untuk alarm saat aplikasi ditutup total, gunakan APK Android.'}
+                  ? 'Alarm berbunyi 15 detik otomatis berhenti, atau bisa dimatikan manual dari tombol "Matikan Alarm" di notifikasi meski aplikasi ditutup.'
+                  : 'Di browser/PWA, alarm berbunyi 15 detik otomatis berhenti atau bisa dimatikan manual dari tombol "Matikan". Untuk alarm saat aplikasi ditutup total, gunakan APK Android.'}
               </span>
             </div>
           </div>
@@ -259,13 +267,26 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
 
         {/* Footer */}
         <div className="p-4 border-t border-slate-100 flex items-center justify-between gap-2 bg-slate-50 rounded-b-2xl">
-          <button
-            type="button"
-            onClick={handleTest}
-            className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 active:scale-95 transition-all"
-          >
-            {isNative ? 'Tes Bunyi (5 dtk)' : 'Tes Notifikasi'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleTest}
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 active:scale-95 transition-all"
+            >
+              {isNative ? 'Tes Bunyi (5 dtk)' : 'Tes Notifikasi'}
+            </button>
+
+            {alarmState.active && (
+              <button
+                type="button"
+                onClick={stopReminderAlarm}
+                className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white active:scale-95 transition-all"
+              >
+                <VolumeX className="w-3.5 h-3.5" />
+                <span>Matikan</span>
+              </button>
+            )}
+          </div>
 
           <button
             type="button"

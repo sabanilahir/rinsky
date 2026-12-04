@@ -16,11 +16,41 @@ export interface ScheduledReminderPreview {
   reminderAt: Date;
 }
 
+export interface ActiveAlarmState {
+  active: boolean;
+  label: string;
+}
+
 const REMINDER_SETTINGS_KEY = 'rinsky_reminder_settings_v1';
 const WEB_NOTIFIED_KEY = 'rinsky_web_notified_v1';
-const ANDROID_CHANNEL_ID = 'rinsky_delivery_reminders';
+const ANDROID_CHANNEL_ID = 'rinsky_delivery_reminders_v2';
+const ANDROID_ALARM_SOUND = 'rinsky_alarm.wav';
+export const ANDROID_ACTION_TYPE_ID = 'RINSKY_ALARM_ACTIONS';
+const ALARM_DURATION_MS = 15000;
+const CHIME_INTERVAL_MS = 1250;
 
-export function playReminderChime(): void {
+let activeAudioCtx: AudioContext | null = null;
+let alarmRepeatTimer: number | null = null;
+let alarmStopTimer: number | null = null;
+let currentAlarmState: ActiveAlarmState = { active: false, label: '' };
+const alarmListeners = new Set<(state: ActiveAlarmState) => void>();
+
+function notifyAlarmListeners(next: ActiveAlarmState): void {
+  currentAlarmState = next;
+  for (const listener of alarmListeners) {
+    listener(next);
+  }
+}
+
+export function subscribeAlarmState(listener: (state: ActiveAlarmState) => void): () => void {
+  alarmListeners.add(listener);
+  listener(currentAlarmState);
+  return () => {
+    alarmListeners.delete(listener);
+  };
+}
+
+function playSingleChimePulse(): void {
   if (typeof window === 'undefined') return;
   try {
     const AudioCtx =
@@ -28,14 +58,20 @@ export function playReminderChime(): void {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
-    const ctx = new AudioCtx();
+    if (!activeAudioCtx || activeAudioCtx.state === 'closed') {
+      activeAudioCtx = new AudioCtx();
+    }
+    if (activeAudioCtx.state === 'suspended') {
+      void activeAudioCtx.resume().catch(() => {});
+    }
+
+    const ctx = activeAudioCtx;
     const now = ctx.currentTime;
 
-    // Two-tone pleasant alert chime (C6 -> E6 -> G6)
     const notes = [
       { freq: 1046.5, start: 0, duration: 0.16 },
       { freq: 1318.5, start: 0.16, duration: 0.16 },
-      { freq: 1568.0, start: 0.32, duration: 0.28 }
+      { freq: 1568.0, start: 0.32, duration: 0.32 }
     ];
 
     for (const n of notes) {
@@ -44,7 +80,7 @@ export function playReminderChime(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(n.freq, now + n.start);
       gain.gain.setValueAtTime(0.001, now + n.start);
-      gain.gain.exponentialRampToValueAtTime(0.25, now + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.28, now + n.start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.duration);
 
       osc.connect(gain);
@@ -52,21 +88,50 @@ export function playReminderChime(): void {
       osc.start(now + n.start);
       osc.stop(now + n.start + n.duration + 0.02);
     }
-
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 1000);
   } catch {
     // Ignore audio context errors if blocked
   }
+}
+
+export function stopReminderAlarm(): void {
+  if (alarmRepeatTimer !== null) {
+    window.clearInterval(alarmRepeatTimer);
+    alarmRepeatTimer = null;
+  }
+  if (alarmStopTimer !== null) {
+    window.clearTimeout(alarmStopTimer);
+    alarmStopTimer = null;
+  }
+  if (activeAudioCtx && activeAudioCtx.state !== 'closed') {
+    void activeAudioCtx.close().catch(() => {});
+  }
+  activeAudioCtx = null;
+
+  if (Capacitor.isNativePlatform()) {
+    void LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
+  }
+
+  notifyAlarmListeners({ active: false, label: '' });
+}
+
+export function startReminderAlarm(label: string): void {
+  stopReminderAlarm();
+  notifyAlarmListeners({ active: true, label });
+
+  playSingleChimePulse();
+  alarmRepeatTimer = window.setInterval(() => {
+    playSingleChimePulse();
+  }, CHIME_INTERVAL_MS);
+
+  alarmStopTimer = window.setTimeout(() => {
+    stopReminderAlarm();
+  }, ALARM_DURATION_MS);
 }
 
 async function showWebNotification(title: string, body: string): Promise<boolean> {
   if (typeof window === 'undefined' || !('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;
 
-  // On Android Chrome / PWA, `new Notification()` throws Illegal constructor;
-  // ServiceWorkerRegistration.showNotification() works across both mobile & desktop.
   if ('serviceWorker' in navigator) {
     try {
       const reg = await navigator.serviceWorker.ready;
@@ -196,20 +261,35 @@ function buildItemsPreview(order: Order): string {
   return top.join(', ') + extra;
 }
 
-async function ensureAndroidChannel(): Promise<void> {
+export async function ensureAndroidNotificationSetup(): Promise<void> {
   if (!isNativeAndroid()) return;
   try {
     await LocalNotifications.createChannel({
       id: ANDROID_CHANNEL_ID,
-      name: 'Pengingat Jam Kirim Rinsky',
-      description: 'Notifikasi pengingat jadwal pengiriman kue',
+      name: 'Pengingat Jam Kirim Rinsky (15 dtk)',
+      description: 'Alarm pengingat jadwal pengiriman kue selama 15 detik',
       importance: 5,
       visibility: 1,
+      sound: ANDROID_ALARM_SOUND,
       lights: true,
       vibration: true
     });
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: ANDROID_ACTION_TYPE_ID,
+          actions: [
+            {
+              id: 'STOP_ALARM',
+              title: 'Matikan Alarm',
+              destructive: true
+            }
+          ]
+        }
+      ]
+    });
   } catch (err) {
-    console.error('Failed to create notification channel:', err);
+    console.error('Failed to setup Android notification channel/actions:', err);
   }
 }
 
@@ -238,12 +318,12 @@ export async function requestReminderPermission(): Promise<'granted' | 'denied'>
     try {
       const current = await LocalNotifications.checkPermissions();
       if (current.display === 'granted') {
-        await ensureAndroidChannel();
+        await ensureAndroidNotificationSetup();
         return 'granted';
       }
       const res = await LocalNotifications.requestPermissions();
       if (res.display === 'granted') {
-        await ensureAndroidChannel();
+        await ensureAndroidNotificationSetup();
         return 'granted';
       }
       return 'denied';
@@ -288,7 +368,7 @@ export async function syncNativeOrderReminders(
       return 0;
     }
 
-    await ensureAndroidChannel();
+    await ensureAndroidNotificationSetup();
 
     const nowMs = Date.now();
     const upcoming = getUpcomingReminders(orders, settings.leadMinutes, nowMs);
@@ -312,6 +392,8 @@ export async function syncNativeOrderReminders(
             allowWhileIdle: true
           },
           channelId: ANDROID_CHANNEL_ID,
+          sound: ANDROID_ALARM_SOUND,
+          actionTypeId: ANDROID_ACTION_TYPE_ID,
           extra: {
             orderId: order.id,
             orderDate: order.orderDate
@@ -341,10 +423,10 @@ export async function sendTestReminder(
 
   const leadLabel = formatLeadLabel(leadMinutes);
   const title = `⏰ Tes Pengingat (${leadLabel})`;
-  const body = 'Notifikasi Rinsky aktif! Pengingat akan berbunyi sebelum jam kirim.';
+  const body = 'Notifikasi Rinsky aktif! Bunyi 15 detik otomatis berhenti atau bisa dimatikan manual.';
 
   if (Capacitor.isNativePlatform()) {
-    await ensureAndroidChannel();
+    await ensureAndroidNotificationSetup();
     const exactGranted = await checkExactAlarmGranted();
     const triggerAt = new Date(Date.now() + 5000);
     const result = await LocalNotifications.schedule({
@@ -357,7 +439,9 @@ export async function sendTestReminder(
             at: triggerAt,
             allowWhileIdle: true
           },
-          channelId: ANDROID_CHANNEL_ID
+          channelId: ANDROID_CHANNEL_ID,
+          sound: ANDROID_ALARM_SOUND,
+          actionTypeId: ANDROID_ACTION_TYPE_ID
         }
       ]
     });
@@ -365,10 +449,10 @@ export async function sendTestReminder(
     return { ok: true, exactWarning: hasExactWarning };
   }
 
-  playReminderChime();
+  startReminderAlarm(title);
   const shown = await showWebNotification(title, body);
   if (!shown) {
-    return { ok: false, reason: 'web_notification_unavailable' };
+    return { ok: true };
   }
   return { ok: true };
 }
@@ -410,11 +494,9 @@ export function checkAndFireWebReminders(orders: Order[], settings: ReminderSett
     const key = `${ord.id}_${ord.orderDate}_${ord.deliveryTime}_${settings.leadMinutes}`;
     if (nowMs >= reminderAt.getTime() && nowMs <= deliveryAt.getTime() && !notified.has(key)) {
       const leadLabel = formatLeadLabel(settings.leadMinutes);
-      playReminderChime();
-      void showWebNotification(
-        `⏰ Kirim ${leadLabel}: ${ord.customerName} (${ord.deliveryTime})`,
-        `📍 ${ord.location || '-'} • ${buildItemsPreview(ord)}`
-      );
+      const title = `⏰ Kirim ${leadLabel}: ${ord.customerName} (${ord.deliveryTime})`;
+      startReminderAlarm(title);
+      void showWebNotification(title, `📍 ${ord.location || '-'} • ${buildItemsPreview(ord)}`);
       notified.add(key);
       changed = true;
     }

@@ -23,15 +23,18 @@ import { NewOrderModal } from './components/NewOrderModal';
 import { MenuPriceView } from './components/MenuPriceView';
 import { InvoiceModal } from './components/InvoiceModal';
 import { ReminderModal } from './components/ReminderModal';
-import { CalendarClock, Plus, Sparkles, ChefHat } from 'lucide-react';
+import { BellRing, CalendarClock, Plus, Sparkles, ChefHat, VolumeX } from 'lucide-react';
 import { formatDateIndo } from './utils/whatsapp';
 import { getTodayDateStr } from './utils/date';
 import {
+  ActiveAlarmState,
   ReminderSettings,
   getReminderSettings,
   saveReminderSettings,
   syncNativeOrderReminders,
-  checkAndFireWebReminders
+  checkAndFireWebReminders,
+  subscribeAlarmState,
+  stopReminderAlarm
 } from './utils/notifications';
 
 function getInitialSelectedDate(ordersList: Order[]): string {
@@ -62,6 +65,11 @@ export const App: React.FC = () => {
   const [reminderSettings, setReminderSettings] = useState<ReminderSettings>(() =>
     getReminderSettings()
   );
+  const [alarmState, setAlarmState] = useState<ActiveAlarmState>({ active: false, label: '' });
+
+  useEffect(() => {
+    return subscribeAlarmState(setAlarmState);
+  }, []);
 
   // Sync native Android local notifications and web reminder check
   useEffect(() => {
@@ -86,6 +94,10 @@ export const App: React.FC = () => {
     const listenerPromise = LocalNotifications.addListener(
       'localNotificationActionPerformed',
       action => {
+        stopReminderAlarm();
+        if (action.actionId === 'STOP_ALARM') {
+          return;
+        }
         const orderDate = action.notification?.extra?.orderDate as string | undefined;
         if (orderDate) {
           setSelectedDate(orderDate);
@@ -261,6 +273,24 @@ export const App: React.FC = () => {
             onSelectDate={setSelectedDate}
             availableDates={availableDates}
           />
+        )}
+
+        {/* Active 15s Alarm Banner with Manual Stop */}
+        {alarmState.active && (
+          <div className="mx-4 mt-3 bg-rose-600 text-white rounded-xl px-3.5 py-2.5 shadow-md flex items-center justify-between gap-2 animate-pulse">
+            <div className="flex items-center gap-2 min-w-0">
+              <BellRing className="w-4 h-4 shrink-0" />
+              <span className="text-xs font-bold truncate">{alarmState.label}</span>
+            </div>
+            <button
+              type="button"
+              onClick={stopReminderAlarm}
+              className="flex items-center gap-1 bg-white text-rose-700 hover:bg-rose-50 px-2.5 py-1 rounded-lg text-xs font-extrabold shrink-0 active:scale-95"
+            >
+              <VolumeX className="w-3.5 h-3.5" />
+              <span>Matikan</span>
+            </button>
+          </div>
         )}
 
         {/* Main Body */}
