@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import {
@@ -8,12 +8,18 @@ import {
   PaymentStatus
 } from './types/order';
 import {
+  BackupPayload,
+  applyCloudKitchenChecks,
   getStoredOrders,
   saveStoredOrders,
   getStoredPricelist,
   saveStoredPricelist,
+  markOrdersDirty,
+  markOrderDeleted,
+  markPricelistDirty,
   resetAllData
 } from './utils/storage';
+import { CloudSyncStatus, syncWithCloud } from './utils/sync';
 import { Navbar } from './components/Navbar';
 import { DateSelector } from './components/DateSelector';
 import { OrderCard } from './components/OrderCard';
@@ -23,6 +29,7 @@ import { NewOrderModal } from './components/NewOrderModal';
 import { MenuPriceView } from './components/MenuPriceView';
 import { InvoiceModal } from './components/InvoiceModal';
 import { ReminderModal } from './components/ReminderModal';
+import { SyncModal } from './components/SyncModal';
 import { BellRing, CalendarClock, Plus, Sparkles, ChefHat, VolumeX } from 'lucide-react';
 import { formatDateIndo } from './utils/whatsapp';
 import { getTodayDateStr } from './utils/date';
@@ -62,10 +69,83 @@ export const App: React.FC = () => {
   const [isSmartPasteOpen, setIsSmartPasteOpen] = useState(false);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
   const [isReminderOpen, setIsReminderOpen] = useState(false);
+  const [isSyncOpen, setIsSyncOpen] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [kitchenSyncVersion, setKitchenSyncVersion] = useState(0);
   const [reminderSettings, setReminderSettings] = useState<ReminderSettings>(() =>
     getReminderSettings()
   );
   const [alarmState, setAlarmState] = useState<ActiveAlarmState>({ active: false, label: '' });
+
+  const ordersRef = useRef(orders);
+  const pricelistRef = useRef(pricelist);
+  const syncTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    ordersRef.current = orders;
+  }, [orders]);
+
+  useEffect(() => {
+    pricelistRef.current = pricelist;
+  }, [pricelist]);
+
+  const performCloudSync = useCallback(async () => {
+    setSyncStatus('syncing');
+    const result = await syncWithCloud(ordersRef.current, pricelistRef.current);
+    setSyncStatus(result.status);
+    setSyncMessage(result.message || null);
+
+    if (result.status === 'synced') {
+      if (result.orders) {
+        setOrders(result.orders);
+        ordersRef.current = result.orders;
+      }
+      if (result.pricelist) {
+        setPricelist(result.pricelist);
+        pricelistRef.current = result.pricelist;
+      }
+      if (result.syncedAt) {
+        setLastSyncedAt(result.syncedAt);
+      }
+      setKitchenSyncVersion(v => v + 1);
+    }
+  }, []);
+
+  const scheduleCloudSync = useCallback(() => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      void performCloudSync();
+    }, 350);
+  }, [performCloudSync]);
+
+  // Initial sync, online recovery, and background 15s polling for multi-device updates
+  useEffect(() => {
+    const initTimer = window.setTimeout(() => {
+      void performCloudSync();
+    }, 0);
+
+    const handleOnline = () => {
+      void performCloudSync();
+    };
+    window.addEventListener('online', handleOnline);
+
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void performCloudSync();
+      }
+    }, 15000);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      window.removeEventListener('online', handleOnline);
+      window.clearInterval(pollId);
+    };
+  }, [performCloudSync]);
 
   useEffect(() => {
     return subscribeAlarmState(setAlarmState);
@@ -119,32 +199,40 @@ export const App: React.FC = () => {
   // Update storage whenever orders change
   const handleUpdateOrders = (newOrders: Order[]) => {
     setOrders(newOrders);
+    ordersRef.current = newOrders;
     saveStoredOrders(newOrders);
+    scheduleCloudSync();
   };
 
   const handleUpdatePricelist = (newList: SnackMenuItem[]) => {
     setPricelist(newList);
+    pricelistRef.current = newList;
     saveStoredPricelist(newList);
+    markPricelistDirty();
+    scheduleCloudSync();
   };
 
   const handleSaveOrder = (order: Order) => {
-    const existingIdx = orders.findIndex(o => o.id === order.id);
+    const stampedOrder: Order = { ...order, updatedAt: new Date().toISOString() };
+    const existingIdx = orders.findIndex(o => o.id === stampedOrder.id);
     let updated: Order[];
     if (existingIdx >= 0) {
       updated = [...orders];
-      updated[existingIdx] = order;
+      updated[existingIdx] = stampedOrder;
     } else {
-      updated = [order, ...orders];
+      updated = [stampedOrder, ...orders];
     }
+    markOrdersDirty([stampedOrder.id]);
     handleUpdateOrders(updated);
-    if (invoiceOrder?.id === order.id) {
-      setInvoiceOrder(order);
+    if (invoiceOrder?.id === stampedOrder.id) {
+      setInvoiceOrder(stampedOrder);
     }
-    setSelectedDate(order.orderDate);
+    setSelectedDate(stampedOrder.orderDate);
   };
 
   const handleDeleteOrder = (orderId: string) => {
     if (window.confirm('Yakin ingin menghapus pesanan ini?')) {
+      markOrderDeleted(orderId);
       const updated = orders.filter(o => o.id !== orderId);
       handleUpdateOrders(updated);
       if (invoiceOrder?.id === orderId) {
@@ -154,7 +242,11 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateStatus = (orderId: string, status: OrderStatus) => {
-    const updated = orders.map(o => (o.id === orderId ? { ...o, orderStatus: status } : o));
+    const nowIso = new Date().toISOString();
+    const updated = orders.map(o =>
+      o.id === orderId ? { ...o, orderStatus: status, updatedAt: nowIso } : o
+    );
+    markOrdersDirty([orderId]);
     handleUpdateOrders(updated);
     if (invoiceOrder?.id === orderId) {
       setInvoiceOrder(updated.find(o => o.id === orderId) || null);
@@ -162,6 +254,7 @@ export const App: React.FC = () => {
   };
 
   const handleUpdatePayment = (orderId: string, payment: PaymentStatus) => {
+    const nowIso = new Date().toISOString();
     const updated = orders.map(o => {
       if (o.id === orderId) {
         return {
@@ -174,11 +267,13 @@ export const App: React.FC = () => {
               ? 0
               : Math.min(o.totalPrice, Math.max(0, o.paidAmount || 0)),
           paymentMethod: payment === 'UNPAID' ? undefined : o.paymentMethod,
-          paidAt: payment === 'PAID' ? o.paidAt || new Date().toISOString() : undefined
+          paidAt: payment === 'PAID' ? o.paidAt || nowIso : undefined,
+          updatedAt: nowIso
         };
       }
       return o;
     });
+    markOrdersDirty([orderId]);
     handleUpdateOrders(updated);
     if (invoiceOrder?.id === orderId) {
       setInvoiceOrder(updated.find(o => o.id === orderId) || null);
@@ -191,6 +286,7 @@ export const App: React.FC = () => {
     paidAmount?: number,
     paymentMethod?: string
   ) => {
+    const nowIso = new Date().toISOString();
     const updated = orders.map(o => {
       if (o.id === orderId) {
         return {
@@ -203,11 +299,13 @@ export const App: React.FC = () => {
               ? 0
               : Math.min(o.totalPrice, Math.max(0, paidAmount || 0)),
           paymentMethod: status === 'UNPAID' ? undefined : paymentMethod,
-          paidAt: status === 'PAID' ? o.paidAt || new Date().toISOString() : undefined
+          paidAt: status === 'PAID' ? o.paidAt || nowIso : undefined,
+          updatedAt: nowIso
         };
       }
       return o;
     });
+    markOrdersDirty([orderId]);
     handleUpdateOrders(updated);
     if (invoiceOrder?.id === orderId) {
       setInvoiceOrder(updated.find(o => o.id === orderId) || null);
@@ -215,11 +313,30 @@ export const App: React.FC = () => {
   };
 
   const handleImportOrders = (newOrders: Order[]) => {
-    const updated = [...newOrders, ...orders];
+    const nowIso = new Date().toISOString();
+    const stamped = newOrders.map(o => ({ ...o, updatedAt: nowIso }));
+    markOrdersDirty(stamped.map(o => o.id));
+    const updated = [...stamped, ...orders];
     handleUpdateOrders(updated);
-    if (newOrders.length > 0) {
-      setSelectedDate(newOrders[0].orderDate);
+    if (stamped.length > 0) {
+      setSelectedDate(stamped[0].orderDate);
       setActiveTab('orders');
+    }
+  };
+
+  const handleRestoreBackup = (payload: BackupPayload) => {
+    const nowIso = new Date().toISOString();
+    const restoredOrders = payload.orders.map(o => ({ ...o, updatedAt: nowIso }));
+    markOrdersDirty(restoredOrders.map(o => o.id));
+    markPricelistDirty();
+    applyCloudKitchenChecks(payload.kitchenChecks || {});
+    setPricelist(payload.pricelist);
+    pricelistRef.current = payload.pricelist;
+    saveStoredPricelist(payload.pricelist);
+    handleUpdateOrders(restoredOrders);
+    setKitchenSyncVersion(v => v + 1);
+    if (restoredOrders.length > 0) {
+      setSelectedDate(restoredOrders[0].orderDate);
     }
   };
 
@@ -262,6 +379,8 @@ export const App: React.FC = () => {
           onOpenSmartPaste={() => setIsSmartPasteOpen(true)}
           onOpenReminders={() => setIsReminderOpen(true)}
           remindersEnabled={reminderSettings.enabled}
+          onOpenSync={() => setIsSyncOpen(true)}
+          syncStatus={syncStatus}
           onResetData={handleResetData}
           ordersCount={activeDayOrders.length}
         />
@@ -367,7 +486,12 @@ export const App: React.FC = () => {
 
           {/* TAB 2: KITCHEN SUMMARY */}
           {activeTab === 'kitchen' && (
-            <KitchenView key={selectedDate} selectedDate={selectedDate} orders={activeDayOrders} />
+            <KitchenView
+              key={`${selectedDate}-${kitchenSyncVersion}`}
+              selectedDate={selectedDate}
+              orders={activeDayOrders}
+              onChecksChanged={scheduleCloudSync}
+            />
           )}
 
           {/* TAB 3: SMART PASTE TAB */}
@@ -461,6 +585,19 @@ export const App: React.FC = () => {
           settings={reminderSettings}
           onUpdateSettings={handleUpdateReminderSettings}
           orders={orders}
+        />
+
+        {/* Cloud Sync & Backup Modal */}
+        <SyncModal
+          isOpen={isSyncOpen}
+          onClose={() => setIsSyncOpen(false)}
+          syncStatus={syncStatus}
+          lastSyncedAt={lastSyncedAt}
+          syncMessage={syncMessage}
+          onSyncNow={performCloudSync}
+          orders={orders}
+          pricelist={pricelist}
+          onRestoreBackup={handleRestoreBackup}
         />
       </div>
     </div>

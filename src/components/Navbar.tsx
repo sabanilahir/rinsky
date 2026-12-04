@@ -7,8 +7,12 @@ import {
   Plus,
   RotateCcw,
   Bell,
-  BellRing
+  BellRing,
+  Cloud,
+  CloudOff,
+  RefreshCw
 } from 'lucide-react';
+import { CloudSyncStatus } from '../utils/sync';
 
 interface NavbarProps {
   activeTab: 'orders' | 'kitchen' | 'paste' | 'menu';
@@ -17,6 +21,8 @@ interface NavbarProps {
   onOpenSmartPaste: () => void;
   onOpenReminders: () => void;
   remindersEnabled: boolean;
+  onOpenSync: () => void;
+  syncStatus: CloudSyncStatus;
   onResetData: () => void;
   ordersCount: number;
 }
@@ -28,6 +34,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenSmartPaste,
   onOpenReminders,
   remindersEnabled,
+  onOpenSync,
+  syncStatus,
   onResetData,
   ordersCount
 }) => {
@@ -52,6 +60,28 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           <div className="flex items-center gap-1">
+            <button
+              onClick={onOpenSync}
+              title="Status Cloud Sync & Backup"
+              className={`relative p-2 active:scale-95 transition-all rounded-lg ${
+                syncStatus === 'synced'
+                  ? 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100'
+                  : syncStatus === 'error'
+                  ? 'text-rose-600 bg-rose-50 hover:bg-rose-100'
+                  : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {syncStatus === 'syncing' ? (
+                <RefreshCw className="w-4 h-4 animate-spin text-amber-600" />
+              ) : syncStatus === 'offline' || syncStatus === 'error' ? (
+                <CloudOff className="w-4 h-4" />
+              ) : (
+                <Cloud className="w-4 h-4" />
+              )}
+              {syncStatus === 'synced' && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              )}
+            </button>
             <button
               onClick={onOpenReminders}
               title="Pengaturan Pengingat Jam Kirim"

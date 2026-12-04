@@ -38,6 +38,7 @@ export interface Order {
   notes?: string;
   rawText?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface KitchenItemBreakdown {

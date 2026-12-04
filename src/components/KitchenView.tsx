@@ -20,9 +20,14 @@ import { getStoredKitchenChecks, saveStoredKitchenChecks } from '../utils/storag
 interface KitchenViewProps {
   selectedDate: string;
   orders: Order[];
+  onChecksChanged?: () => void;
 }
 
-export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }) => {
+export const KitchenView: React.FC<KitchenViewProps> = ({
+  selectedDate,
+  orders,
+  onChecksChanged
+}) => {
   const [checks, setChecks] = useState<Record<string, boolean>>(() =>
     getStoredKitchenChecks(selectedDate)
   );
@@ -70,6 +75,7 @@ export const KitchenView: React.FC<KitchenViewProps> = ({ selectedDate, orders }
     const updated = { ...checks, [name]: !checks[name] };
     setChecks(updated);
     saveStoredKitchenChecks(selectedDate, updated);
+    onChecksChanged?.();
   };
 
   const handleShareKitchenWA = () => {
