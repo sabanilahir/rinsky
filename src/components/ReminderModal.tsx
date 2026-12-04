@@ -6,7 +6,8 @@ import {
   ReminderSettings,
   getUpcomingReminders,
   requestReminderPermission,
-  sendTestReminder
+  sendTestReminder,
+  openExactAlarmSettings
 } from '../utils/notifications';
 import { formatDateIndo } from '../utils/whatsapp';
 
@@ -27,6 +28,7 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
 }) => {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [needsExactAlarm, setNeedsExactAlarm] = useState(false);
 
   if (!isOpen) return null;
 
@@ -62,16 +64,36 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
   const handleTest = async () => {
     setStatusMessage(null);
     setErrorMessage(null);
-    const ok = await sendTestReminder(settings.leadMinutes);
-    if (!ok) {
+    setNeedsExactAlarm(false);
+
+    const res = await sendTestReminder(settings.leadMinutes);
+    if (!res.ok) {
       setErrorMessage('Gagal mengirim tes notifikasi. Pastikan izin notifikasi sudah diizinkan.');
       return;
     }
-    setStatusMessage(
-      isNative
-        ? 'Tes dijadwalkan! Notifikasi akan berbunyi dalam 5 detik (bisa coba tutup aplikasi / kunci layar).'
-        : 'Notifikasi tes berhasil dikirim!'
-    );
+
+    if (isNative) {
+      if (res.exactWarning) {
+        setNeedsExactAlarm(true);
+        setStatusMessage(
+          'Tes dijadwalkan, tetapi izin "Alarm & Pengingat (Exact Alarm)" belum aktif di Android sehingga bunyi bisa tertunda. Tekan tombol di bawah untuk mengizinkan.'
+        );
+      } else {
+        setStatusMessage(
+          'Tes dijadwalkan! Notifikasi akan berbunyi dalam 5 detik (pastikan volume notifikasi HP tidak silent/DND).'
+        );
+      }
+    } else {
+      setStatusMessage('Notifikasi tes + suara chime berhasil dikirim!');
+    }
+  };
+
+  const handleGrantExactAlarm = async () => {
+    const granted = await openExactAlarmSettings();
+    if (granted) {
+      setNeedsExactAlarm(false);
+      setStatusMessage('Izin Alarm Tepat Waktu aktif! Silakan coba Tes Bunyi lagi.');
+    }
   };
 
   const formatTimeHM = (date: Date) => {
@@ -121,7 +143,7 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
               <span className="text-[11px] opacity-90">
                 {isNative
                   ? 'Jadwal pengingat tersimpan langsung di sistem alarm Android dan tetap berbunyi meski aplikasi ditutup.'
-                  : 'Di browser/PWA, pengingat berjalan saat aplikasi terbuka. Untuk alarm saat aplikasi ditutup total, gunakan versi APK Android.'}
+                  : 'Di browser/PWA, pengingat memutar suara chime & notifikasi saat aplikasi terbuka. Untuk alarm saat aplikasi ditutup total, gunakan APK Android.'}
               </span>
             </div>
           </div>
@@ -176,9 +198,20 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
 
           {/* Status / Error Feedback */}
           {statusMessage && (
-            <div className="flex items-start gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>{statusMessage}</span>
+            <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl space-y-2">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{statusMessage}</span>
+              </div>
+              {needsExactAlarm && (
+                <button
+                  type="button"
+                  onClick={handleGrantExactAlarm}
+                  className="w-full py-1.5 px-3 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs"
+                >
+                  Izinkan Alarm Tepat Waktu
+                </button>
+              )}
             </div>
           )}
           {errorMessage && (

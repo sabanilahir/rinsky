@@ -20,6 +20,79 @@ const REMINDER_SETTINGS_KEY = 'rinsky_reminder_settings_v1';
 const WEB_NOTIFIED_KEY = 'rinsky_web_notified_v1';
 const ANDROID_CHANNEL_ID = 'rinsky_delivery_reminders';
 
+export function playReminderChime(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    // Two-tone pleasant alert chime (C6 -> E6 -> G6)
+    const notes = [
+      { freq: 1046.5, start: 0, duration: 0.16 },
+      { freq: 1318.5, start: 0.16, duration: 0.16 },
+      { freq: 1568.0, start: 0.32, duration: 0.28 }
+    ];
+
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      gain.gain.setValueAtTime(0.001, now + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.25, now + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.duration + 0.02);
+    }
+
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 1000);
+  } catch {
+    // Ignore audio context errors if blocked
+  }
+}
+
+async function showWebNotification(title: string, body: string): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  // On Android Chrome / PWA, `new Notification()` throws Illegal constructor;
+  // ServiceWorkerRegistration.showNotification() works across both mobile & desktop.
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, {
+          body,
+          icon: '/icon-192.png',
+          badge: '/icon-192.png',
+          tag: 'rinsky-reminder',
+          requireInteraction: false
+        });
+        return true;
+      }
+    } catch {
+      // Fall through to standard Notification constructor
+    }
+  }
+
+  try {
+    new Notification(title, { body, icon: '/icon-192.png' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getReminderSettings(): ReminderSettings {
   try {
     const raw = localStorage.getItem(REMINDER_SETTINGS_KEY);
@@ -132,10 +205,31 @@ async function ensureAndroidChannel(): Promise<void> {
       description: 'Notifikasi pengingat jadwal pengiriman kue',
       importance: 5,
       visibility: 1,
+      lights: true,
       vibration: true
     });
   } catch (err) {
     console.error('Failed to create notification channel:', err);
+  }
+}
+
+export async function checkExactAlarmGranted(): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  try {
+    const res = await LocalNotifications.checkExactNotificationSetting();
+    return res.exact_alarm === 'granted';
+  } catch {
+    return true;
+  }
+}
+
+export async function openExactAlarmSettings(): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  try {
+    const res = await LocalNotifications.changeExactNotificationSetting();
+    return res.exact_alarm === 'granted';
+  } catch {
+    return false;
   }
 }
 
@@ -237,9 +331,13 @@ export async function syncNativeOrderReminders(
   }
 }
 
-export async function sendTestReminder(leadMinutes: number): Promise<boolean> {
+export async function sendTestReminder(
+  leadMinutes: number
+): Promise<{ ok: boolean; exactWarning?: boolean; reason?: string }> {
   const perm = await requestReminderPermission();
-  if (perm !== 'granted') return false;
+  if (perm !== 'granted') {
+    return { ok: false, reason: 'permission_denied' };
+  }
 
   const leadLabel = formatLeadLabel(leadMinutes);
   const title = `⏰ Tes Pengingat (${leadLabel})`;
@@ -247,8 +345,9 @@ export async function sendTestReminder(leadMinutes: number): Promise<boolean> {
 
   if (Capacitor.isNativePlatform()) {
     await ensureAndroidChannel();
+    const exactGranted = await checkExactAlarmGranted();
     const triggerAt = new Date(Date.now() + 5000);
-    await LocalNotifications.schedule({
+    const result = await LocalNotifications.schedule({
       notifications: [
         {
           id: 999,
@@ -262,15 +361,16 @@ export async function sendTestReminder(leadMinutes: number): Promise<boolean> {
         }
       ]
     });
-    return true;
+    const hasExactWarning = !exactGranted || Boolean(result.warning);
+    return { ok: true, exactWarning: hasExactWarning };
   }
 
-  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-    new Notification(title, { body, icon: '/icon-192.png' });
-    return true;
+  playReminderChime();
+  const shown = await showWebNotification(title, body);
+  if (!shown) {
+    return { ok: false, reason: 'web_notification_unavailable' };
   }
-
-  return false;
+  return { ok: true };
 }
 
 function getWebNotifiedSet(): Set<string> {
@@ -310,10 +410,11 @@ export function checkAndFireWebReminders(orders: Order[], settings: ReminderSett
     const key = `${ord.id}_${ord.orderDate}_${ord.deliveryTime}_${settings.leadMinutes}`;
     if (nowMs >= reminderAt.getTime() && nowMs <= deliveryAt.getTime() && !notified.has(key)) {
       const leadLabel = formatLeadLabel(settings.leadMinutes);
-      new Notification(`⏰ Kirim ${leadLabel}: ${ord.customerName} (${ord.deliveryTime})`, {
-        body: `📍 ${ord.location || '-'} • ${buildItemsPreview(ord)}`,
-        icon: '/icon-192.png'
-      });
+      playReminderChime();
+      void showWebNotification(
+        `⏰ Kirim ${leadLabel}: ${ord.customerName} (${ord.deliveryTime})`,
+        `📍 ${ord.location || '-'} • ${buildItemsPreview(ord)}`
+      );
       notified.add(key);
       changed = true;
     }
