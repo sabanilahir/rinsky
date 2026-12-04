@@ -7,7 +7,8 @@ export { formatDateIndo };
 export const RINSKY_CONTACT = {
   name: 'Sari',
   phone: '085780452286',
-  waNumber: '6285780452286'
+  waNumber: '6285780452286',
+  googleQuery: 'Rinsky Snack & Cake'
 } as const;
 
 export function formatRupiah(amount: number): string {
@@ -27,7 +28,7 @@ export function generateKitchenSummaryText(
   breakdown: KitchenItemBreakdown[]
 ): string {
   const formattedDate = formatDateIndo(dateStr);
-  let text = `*👨‍🍳 REKAP PRODUKSI DAPUR @rinsky_id*\n`;
+  let text = `*👨‍🍳 REKAP PRODUKSI DAPUR RINSKY*\n`;
   text += `📅 *${formattedDate}*\n`;
   text += `───────────────────\n`;
   text += `*TOTAL KUE HARUS DIBUAT:*\n\n`;
@@ -61,7 +62,7 @@ export function generateDeliveryScheduleText(
     .filter(ord => ord.orderStatus !== 'CANCELLED')
     .sort((a, b) => a.deliveryTime.localeCompare(b.deliveryTime));
 
-  let text = `*🛵 JADWAL PENGIRIMAN @rinsky_id*\n`;
+  let text = `*🛵 JADWAL PENGIRIMAN RINSKY*\n`;
   text += `📅 *${formattedDate}*\n`;
   text += `───────────────────\n\n`;
 
@@ -111,7 +112,7 @@ export function generateCustomerReceiptText(order: Order): string {
     payDetail = `Mohon konfirmasi jika sudah melakukan pembayaran ya Kak.\n`;
   }
 
-  let text = `*FAKTUR / INVOICE RESMI @rinsky_id*\n`;
+  let text = `*FAKTUR / INVOICE RESMI RINSKY*\n`;
   text += `No. Faktur: *${invNumber}*\n`;
   text += `───────────────────\n\n`;
   text += `Kepada: *${order.customerName}*\n`;
@@ -134,15 +135,15 @@ export function generateCustomerReceiptText(order: Order): string {
   if (payDetail) text += `${payDetail}`;
   if (order.notes) text += `Catatan: ${order.notes}\n`;
   text += `───────────────────\n`;
-  text += `Terima kasih atas kepercayaannya memesan di *@rinsky_id*! 🙏❤️\n`;
-  text += `_Rinsky Snack & Cake_\n`;
+  text += `Terima kasih atas kepercayaannya memesan di *Rinsky Snack & Cake*! 🙏❤️\n`;
+  text += `🔍 Google: ${RINSKY_CONTACT.googleQuery}\n`;
   text += `📞 Info & Konfirmasi: ${RINSKY_CONTACT.name} (${RINSKY_CONTACT.phone})`;
   return text;
 }
 
 // 4. WhatsApp Text for Monthly Sales Report
 export function generateMonthlyReportText(report: MonthlySalesReport): string {
-  let text = `*📊 LAPORAN PENJUALAN BULANAN @rinsky_id*\n`;
+  let text = `*📊 LAPORAN PENJUALAN BULANAN RINSKY*\n`;
   text += `🗓️ *${report.monthLabel}*\n`;
   text += `───────────────────\n`;
   text += `💰 *Total Terjual:* ${formatRupiah(report.totalOmset)}\n`;

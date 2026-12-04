@@ -294,7 +294,7 @@ const NewOrderModalContent: React.FC<Omit<NewOrderModalProps, 'isOpen'>> = ({
           {/* Quick Menu Selection */}
           <div className="pt-2 border-t border-slate-100">
             <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
-              <span className="text-xs font-bold text-slate-800">Pilih Menu @rinsky_id (+5 pcs)</span>
+              <span className="text-xs font-bold text-slate-800">Pilih Menu Rinsky (+5 pcs)</span>
               <div className="flex gap-1 text-[10px]">
                 {availableCategories.map(cat => (
                   <button

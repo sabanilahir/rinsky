@@ -398,7 +398,7 @@ export const MenuPriceView: React.FC<MenuPriceViewProps> = ({
         <div>
           <h3 className="font-bold text-slate-900 text-base">Pricelist Aneka Kue</h3>
           <p className="text-xs text-slate-500">
-            Master harga resmi @rinsky_id • {RINSKY_CONTACT.name} ({RINSKY_CONTACT.phone})
+            Master harga resmi Rinsky Snack & Cake • {RINSKY_CONTACT.name} ({RINSKY_CONTACT.phone})
           </p>
         </div>
         <button

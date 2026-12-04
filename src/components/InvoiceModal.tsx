@@ -158,9 +158,14 @@ const InvoiceModalContent: React.FC<{
                     <h2 className="font-extrabold text-slate-900 text-base leading-tight tracking-tight">
                       RINSKY SNACK & CAKE
                     </h2>
-                    <span className="text-[11px] font-semibold text-amber-700 block">
-                      @rinsky_id
-                    </span>
+                    <a
+                      href={`https://www.google.com/search?q=${encodeURIComponent(RINSKY_CONTACT.googleQuery)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] font-semibold text-amber-700 hover:underline block print:text-slate-700 print:no-underline"
+                    >
+                      🔍 Google: {RINSKY_CONTACT.googleQuery}
+                    </a>
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1">

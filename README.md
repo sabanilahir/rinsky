@@ -1,8 +1,8 @@
-# Rinsky Order App (@rinsky_id)
+# Rinsky Order App (Rinsky Snack & Cake)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsabanilahir%2Frinsky)
 
-Aplikasi pencatatan pesanan mobile khusus untuk **@rinsky_id (Rinsky Snack & Cake)**. Dirancang untuk memudahkan penjual kue mencatat pesanan harian, rekap produksi dapur, mencetak faktur/invoice, serta memantau status pembayaran (Lunas / DP / Belum Bayar) langsung dari layar HP.
+Aplikasi pencatatan pesanan mobile khusus untuk **Rinsky Snack & Cake**. Dirancang untuk memudahkan penjual kue mencatat pesanan harian, rekap produksi dapur, mencetak faktur/invoice, serta memantau status pembayaran (Lunas / DP / Belum Bayar) langsung dari layar HP.
 
 ---
 
@@ -26,7 +26,7 @@ Setelah di-deploy ke Vercel, buka link `https://...` di Google Chrome HP Android
    - Merangkum total fisik kue yang wajib dibuat pada hari tersebut (termasuk isi nampan dan dus).
    - Dilengkapi checklist dapur dan tombol **"Kirim Rekap ke WA Dapur"**.
 4. **Faktur / Invoice Resmi & Pelacakan Pembayaran**
-   - Nomor Faktur otomatis, kop usaha `@rinsky_id`, tabel rincian item, dan stempel status visual (Lunas / DP / Belum Bayar).
+   - Nomor Faktur otomatis, kop usaha `Rinsky Snack & Cake`, tabel rincian item, dan stempel status visual (Lunas / DP / Belum Bayar).
    - Tombol **Cetak / Download PDF** dan tombol **Kirim Faktur ke WhatsApp**.
 5. **Master Pricelist & Omset Harian**
    - Daftar harga resmi Snack Asin, Manis, dan Tradisional yang bisa diedit atau ditambah kapan saja.

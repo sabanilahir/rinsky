@@ -44,7 +44,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center gap-1.5">
                 <h1 className="font-bold text-slate-800 text-base leading-tight">Rinsky Pesanan</h1>
                 <span className="text-[10px] bg-amber-100 text-amber-800 font-medium px-1.5 py-0.5 rounded-full">
-                  @rinsky_id
+                  Snack & Cake
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">Kue & Snack Box Pencatatan</p>
